@@ -52,6 +52,7 @@ class _PowerLocalGameScreenState
   int _fxSequence = 0;
   int _autoMoveSequence = 0;
   int? _movingTokenId;
+  PowerGameEvent? _collectedPower;
   Set<int> _capturedTokenIds = const <int>{};
   Set<int> _returningTokenIds = const <int>{};
   GameFxType? _fxType;
@@ -115,6 +116,7 @@ class _PowerLocalGameScreenState
     _isRolling = false;
     _isMoving = false;
     _visualPathOverrides.clear();
+    _collectedPower = null;
     _message = '${_state.currentPlayer.name}, choose a power or roll.';
   }
 
@@ -367,8 +369,6 @@ class _PowerLocalGameScreenState
       return;
     }
 
-    _playPowerEventFeedback(result);
-
     final LudoGameEvent moveEvent = result.gameEvents.firstWhere(
       (event) =>
           event.type == LudoGameEventType.tokenMoved ||
@@ -393,6 +393,7 @@ class _PowerLocalGameScreenState
     setState(() {
       _isMoving = true;
       _movingTokenId = tokenId;
+      _collectedPower = null;
       _message = _powerState.doubleDistanceArmed
           ? 'Double Distance!'
           : 'Moving token...';
@@ -419,6 +420,14 @@ class _PowerLocalGameScreenState
     if (!mounted) {
       return;
     }
+
+    for (final event in result.powerEvents) {
+      if (event.type == PowerGameEventType.powerCollected) {
+        setState(() => _collectedPower = event);
+        break;
+      }
+    }
+    _playPowerEventFeedback(result);
 
     if (captureEvent != null) {
       setState(() {
@@ -844,6 +853,7 @@ class _PowerLocalGameScreenState
                           returningTokenIds: _returningTokenIds,
                           shieldedTokenIds:
                               _powerState.shields.keys.toSet(),
+                          collectedPower: _collectedPower,
                           powerPickupPositions: <int, PowerType>{
                             for (final entry
                                 in _powerState.pickups.entries)
