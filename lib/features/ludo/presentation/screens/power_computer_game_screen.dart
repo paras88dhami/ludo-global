@@ -26,6 +26,7 @@ import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
 import '../widgets/game_fx_overlay.dart';
 import '../widgets/gameplay_header.dart';
+import '../widgets/gameplay_menu.dart';
 import '../widgets/ludo_board.dart';
 import '../widgets/match_result_dialog.dart';
 import '../widgets/power_action_bar.dart';
@@ -877,6 +878,33 @@ class _PowerComputerGameScreenState
     }
   }
 
+  Future<void> _openGameMenu() => requestGameplayControl(() {
+    return GameplayMenu.show(
+      context,
+      soundEnabled: _soundEnabled,
+      hapticsEnabled: _hapticsEnabled,
+      onSoundChanged: (value) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _soundEnabled = value);
+        unawaited(GamePreferences.setSoundEnabled(value));
+      },
+      onHapticsChanged: (value) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _hapticsEnabled = value);
+        unawaited(GamePreferences.setHapticsEnabled(value));
+      },
+      onRestart: () {
+        unawaited(_feedback.tap());
+        setState(_resetGame);
+      },
+      onQuit: _showQuitConfirmation,
+    );
+  });
+
   Future<void> _confirmQuit() =>
       requestGameplayControl(_showQuitConfirmation);
 
@@ -930,6 +958,7 @@ class _PowerComputerGameScreenState
                       leadingIcon: Icons.bolt_rounded,
                       accentColor: LudoGlobalColors.gold,
                       onBack: _confirmQuit,
+                      onMenu: _openGameMenu,
                     ),
                     const SizedBox(height: 4),
                     Expanded(

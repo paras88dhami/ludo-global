@@ -23,6 +23,7 @@ import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
 import '../widgets/game_fx_overlay.dart';
 import '../widgets/gameplay_header.dart';
+import '../widgets/gameplay_menu.dart';
 import '../widgets/ludo_board.dart';
 import '../widgets/match_result_dialog.dart';
 import '../widgets/power_action_bar.dart';
@@ -735,122 +736,32 @@ class _PowerLocalGameScreenState
     }
   }
 
-  Future<void> _openGameMenu() => requestGameplayControl(_showGameMenu);
-
-  Future<void> _showGameMenu() async {
-    final String? action = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: LudoGlobalColors.surface,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            return SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'POWER GAME MENU',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SwitchListTile(
-                      value: _soundEnabled,
-                      secondary: const Icon(Icons.volume_up_rounded),
-                      title: const Text('Sound'),
-                      onChanged: (value) {
-                        setState(() => _soundEnabled = value);
-                        unawaited(
-                          GamePreferences.setSoundEnabled(value),
-                        );
-                        setSheetState(() {});
-                      },
-                    ),
-                    SwitchListTile(
-                      value: _hapticsEnabled,
-                      secondary: const Icon(Icons.vibration_rounded),
-                      title: const Text('Haptics'),
-                      onChanged: (value) {
-                        setState(() => _hapticsEnabled = value);
-                        unawaited(
-                          GamePreferences.setHapticsEnabled(value),
-                        );
-                        setSheetState(() {});
-                      },
-                    ),
-                    const Divider(),
-                    ListTile(
-                      leading: const Icon(Icons.restart_alt_rounded),
-                      title: const Text('Restart Match'),
-                      onTap: () => Navigator.of(sheetContext).pop('restart'),
-                    ),
-                    ListTile(
-                      leading: const Icon(
-                        Icons.exit_to_app_rounded,
-                        color: LudoGlobalColors.red,
-                      ),
-                      title: const Text(
-                        'Quit Match',
-                        style: TextStyle(
-                          color: LudoGlobalColors.red,
-                        ),
-                      ),
-                      onTap: () => Navigator.of(sheetContext).pop('quit'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
+  Future<void> _openGameMenu() => requestGameplayControl(() {
+    return GameplayMenu.show(
+      context,
+      soundEnabled: _soundEnabled,
+      hapticsEnabled: _hapticsEnabled,
+      onSoundChanged: (value) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _soundEnabled = value);
+        unawaited(GamePreferences.setSoundEnabled(value));
       },
+      onHapticsChanged: (value) {
+        if (!mounted) {
+          return;
+        }
+        setState(() => _hapticsEnabled = value);
+        unawaited(GamePreferences.setHapticsEnabled(value));
+      },
+      onRestart: () {
+        unawaited(_feedback.tap());
+        setState(_resetGame);
+      },
+      onQuit: _showQuitConfirmation,
     );
-    if (!mounted) {
-      return;
-    }
-    if (action == 'restart') {
-      await _confirmRestart();
-    } else if (action == 'quit') {
-      await _showQuitConfirmation();
-    }
-  }
-
-  Future<void> _confirmRestart() async {
-    final bool restart = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) {
-            return AlertDialog(
-              title: const Text('Restart Power Ludo?'),
-              content: const Text(
-                'Token positions and all power charges will reset.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () =>
-                      Navigator.of(dialogContext).pop(false),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () =>
-                      Navigator.of(dialogContext).pop(true),
-                  child: const Text('Restart'),
-                ),
-              ],
-            );
-          },
-        ) ??
-        false;
-
-    if (restart && mounted) {
-      setState(_resetGame);
-    }
-  }
+  });
 
   Future<void> _confirmQuit() =>
       requestGameplayControl(_showQuitConfirmation);
