@@ -239,20 +239,6 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                               clipBehavior: Clip.none,
                               children: [
                                 if (_showBeam)
-                                  Transform.scale(
-                                    scale: 1.25,
-                                    alignment: const Alignment(0, 0.24),
-                                    child: SvgPicture.asset(
-                                      GameAssetPaths.pawnFor(displayColor),
-                                      fit: BoxFit.contain,
-                                      alignment: Alignment.bottomCenter,
-                                      colorFilter: const ColorFilter.mode(
-                                        Color(0xFF5B21B6),
-                                        BlendMode.srcIn,
-                                      ),
-                                    ),
-                                  ),
-                                if (_showBeam)
                                   TurnGlow(
                                     child: ImageFiltered(
                                       imageFilter: ui.ImageFilter.blur(
@@ -269,6 +255,25 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                                           colorFilter: const ColorFilter.mode(
                                             Colors.white,
                                             BlendMode.srcIn,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (_showBeam)
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: widget.size * 0.10,
+                                    child: Center(
+                                      child: Container(
+                                        width: widget.size * 0.88,
+                                        height: widget.size * 0.24,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: const Color(0x80000000),
                                           ),
                                         ),
                                       ),
