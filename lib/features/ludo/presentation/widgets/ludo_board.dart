@@ -11,6 +11,7 @@ import '../../domain/entities/ludo_token.dart';
 import '../../domain/entities/player_color.dart';
 import '../../domain/entities/power_type.dart';
 import '../../domain/entities/token_status.dart';
+import '../../domain/power/power_game_event.dart';
 import '../style/ludo_reference_visuals.dart';
 import 'power_pickup_marker.dart';
 import 'premium_ludo_token.dart';
@@ -25,6 +26,7 @@ class LudoBoard extends StatelessWidget {
     this.capturedTokenIds = const <int>{},
     this.returningTokenIds = const <int>{},
     this.shieldedTokenIds = const <int>{},
+    this.collectedPower,
     this.powerPickupPositions = const <int, PowerType>{},
     this.onTokenTap,
     super.key,
@@ -39,6 +41,7 @@ class LudoBoard extends StatelessWidget {
   final Set<int> returningTokenIds;
   final Set<int> shieldedTokenIds;
   final Map<int, PowerType> powerPickupPositions;
+  final PowerGameEvent? collectedPower;
   final ValueChanged<int>? onTokenTap;
 
   @override
@@ -59,6 +62,9 @@ class LudoBoard extends StatelessWidget {
             tokenSize: tokenSize,
           );
 
+          final int? collectedIndex = collectedPower?.globalIndex;
+          final PowerType? collectedType = collectedPower?.powerType;
+
           return RepaintBoundary(
             child: SizedBox.square(
               dimension: size,
@@ -76,30 +82,48 @@ class LudoBoard extends StatelessWidget {
                       players: gameState!.players,
                       cell: cell,
                     ),
-                  for (final MapEntry<int, PowerType> entry
-                      in powerPickupPositions.entries)
-                    Positioned(
-                      key: ValueKey<String>(
-                        '${entry.value.name}-${entry.key}',
-                      ),
-                      left:
-                          (LudoBoardMap.commonPath[entry.key].column + 0.5) *
-                                  cell -
-                              (cell * 0.31),
-                      top: (LudoBoardMap.commonPath[entry.key].row + 0.5) *
-                              cell -
-                          (cell * 0.31),
-                      child: PowerPickupMarker(
+                  for (final entry in powerPickupPositions.entries)
+                    if (entry.key != collectedIndex)
+                      _positionPower(
+                        cell: cell,
+                        index: entry.key,
                         type: entry.value,
-                        size: cell * 0.62,
+                        key: ValueKey('${entry.value.name}-${entry.key}'),
                       ),
-                    ),
                   Positioned.fill(child: pawnLayer),
+                  if (collectedIndex != null && collectedType != null)
+                    _positionPower(
+                      cell: cell,
+                      index: collectedIndex,
+                      type: collectedType,
+                      key: ObjectKey(collectedPower),
+                      collecting: true,
+                    ),
                 ],
               ),
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _positionPower({
+    required double cell,
+    required int index,
+    required PowerType type,
+    required Key key,
+    bool collecting = false,
+  }) {
+    final position = LudoBoardMap.commonPath[index];
+    return Positioned(
+      key: key,
+      left: (position.column + 0.19) * cell,
+      top: (position.row + 0.19) * cell,
+      child: PowerPickupMarker(
+        type: type,
+        size: cell * 0.62,
+        collecting: collecting,
       ),
     );
   }

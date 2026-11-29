@@ -10,11 +10,13 @@ class PowerPickupMarker extends StatefulWidget {
   const PowerPickupMarker({
     required this.type,
     required this.size,
+    this.collecting = false,
     super.key,
   });
 
   final PowerType type;
   final double size;
+  final bool collecting;
 
   @override
   State<PowerPickupMarker> createState() => _PowerPickupMarkerState();
@@ -24,7 +26,7 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1150),
+    duration: const Duration(milliseconds: 1600),
   );
 
   Color get _glowColor => switch (widget.type) {
@@ -37,7 +39,7 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (widget.collecting || MediaQuery.disableAnimationsOf(context)) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();
@@ -54,14 +56,34 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
   Widget build(BuildContext context) {
     final Widget icon = PowerIcon(type: widget.type, size: widget.size);
     if (MediaQuery.disableAnimationsOf(context)) {
+      if (widget.collecting) {
+        return const SizedBox.shrink();
+      }
       return IgnorePointer(child: icon);
+    }
+
+    if (widget.collecting) {
+      return IgnorePointer(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          child: icon,
+          builder: (context, progress, child) {
+            return Transform.translate(
+              offset: Offset(0, -widget.size * (0.30 + progress * 0.70)),
+              child: Opacity(opacity: 1 - progress, child: child),
+            );
+          },
+        ),
+      );
     }
 
     return IgnorePointer(
       child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0.54, end: 1),
-        duration: const Duration(milliseconds: 380),
-        curve: Curves.easeOutBack,
+        tween: Tween<double>(begin: 0.85, end: 1),
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
         child: AnimatedBuilder(
           animation: _controller,
           child: icon,
@@ -69,16 +91,16 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
             final double wave =
                 (math.sin(_controller.value * math.pi * 2) + 1) / 2;
             return Transform.translate(
-              offset: Offset(0, -widget.size * (0.025 + wave * 0.18)),
+              offset: Offset(0, -widget.size * (0.01 + wave * 0.045)),
               child: Transform.scale(
-                scale: 0.96 + wave * 0.13,
+                scale: 0.98 + wave * 0.03,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: _glowColor.withValues(alpha: 0.25 + wave * 0.30),
-                        blurRadius: widget.size * (0.25 + wave * 0.25),
+                        color: _glowColor.withValues(alpha: 0.23 + wave * 0.14),
+                        blurRadius: widget.size * (0.24 + wave * 0.12),
                       ),
                     ],
                   ),
