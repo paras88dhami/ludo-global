@@ -92,6 +92,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
   }
 
   void _resetGame() {
+    cancelGameplayAutoMove();
     _autoMoveSequence++;
     _diceEngine.reset();
     _state = _engine.createGame(
@@ -131,7 +132,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
 
     unawaited(_feedback.diceRoll());
 
-    await Future<void>.delayed(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(const Duration(milliseconds: 650));
     if (!mounted) {
       return;
     }
@@ -149,11 +150,11 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
       _message = _messageForRoll(result);
     });
 
-    _scheduleSingleLegalAutoMove();
   }
 
   void _onTokenTap(int tokenId) {
-    if (_isBusy ||
+    if (gameplayInputBlocked ||
+        _isBusy ||
         _state.phase != GamePhase.selectingToken) {
       return;
     }
@@ -168,7 +169,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
   }
 
   void _scheduleSingleLegalAutoMove() {
-    if (!mounted || gameplayControlsPending || !ClassicRules.autoMoveSingleLegalToken ||
+    if (!mounted || gameplayInputBlocked || !ClassicRules.autoMoveSingleLegalToken ||
         _state.phase != GamePhase.selectingToken ||
         _state.movableTokenIds.length != 1 ||
         _isBusy) {
@@ -178,12 +179,12 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
     final int tokenId = _state.movableTokenIds.single;
     final int sequence = ++_autoMoveSequence;
 
-    Future<void>.delayed(
+    scheduleGameplayAutoMove(
       ClassicRules.singleLegalTokenAutoMoveDelay,
       () {
         if (!mounted ||
             sequence != _autoMoveSequence ||
-            gameplayControlsPending ||
+            gameplayInputBlocked ||
             _isBusy ||
             _state.phase != GamePhase.selectingToken ||
             _state.movableTokenIds.length != 1 ||
@@ -242,7 +243,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
       } else {
         unawaited(_feedback.tokenStep());
       }
-      await Future<void>.delayed(const Duration(milliseconds: 155));
+      await waitForGameplayDelay(const Duration(milliseconds: 155));
     }
 
     if (!mounted) {
@@ -277,7 +278,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
         _message = _messageForMove(result);
       });
 
-      await Future<void>.delayed(
+      await waitForGameplayDelay(
         const Duration(milliseconds: 540),
       );
 
@@ -351,7 +352,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
       _fxLabel = label;
     });
 
-    await Future<void>.delayed(Duration(milliseconds: durationMs));
+    await waitForGameplayDelay(Duration(milliseconds: durationMs));
 
     if (!mounted) {
       return;
@@ -452,7 +453,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
       return;
     }
     if (replay == true) {
-      setState(_resetGame);
+      restartAfterGameplayAction(() => setState(_resetGame));
     } else if (replay == false) {
       leaveGameplay();
     }
@@ -567,12 +568,12 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,
-                        diceEnabled: canRoll && !gameplayControlsPending,
+                        diceEnabled: canRoll && !gameplayInputBlocked,
                         onRoll: () => unawaited(runGameplayAction(_rollDice)),
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds: _isBusy || gameplayControlsPending
+                          movableTokenIds: _isBusy || gameplayInputBlocked
                               ? const <int>{}
                               : _state.movableTokenIds.toSet(),
                           visualPathOverrides: _visualPathOverrides,
