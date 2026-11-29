@@ -7,7 +7,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../core/assets/game_asset_paths.dart';
 import '../../domain/entities/player_color.dart';
 import '../style/ludo_reference_visuals.dart';
-
 import 'turn_glow.dart';
 
 class PremiumLudoToken extends StatefulWidget {
@@ -41,13 +40,24 @@ class PremiumLudoToken extends StatefulWidget {
 }
 
 class _PremiumLudoTokenState extends State<PremiumLudoToken>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const double _pawnHeightScale = 1.10;
 
   late final AnimationController _motionController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 155),
   );
+
+  late final AnimationController _selectionController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 540),
+  );
+  late final Animation<double> _selectionScale =
+      Tween<double>(begin: 1.0, end: 1.08)
+          .chain(CurveTween(curve: Curves.easeInOut))
+          .animate(_selectionController);
+
+  bool _reduceMotion = false;
 
   @override
   void initState() {
@@ -58,8 +68,16 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
   bool get _showBeam => widget.highlighted || widget.moving;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _syncSelectionPulse();
+  }
+
+  @override
   void didUpdateWidget(covariant PremiumLudoToken oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncSelectionPulse();
 
     final bool movedOneStep =
         widget.moving && oldWidget.movementStep != widget.movementStep;
@@ -75,6 +93,21 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
         oldWidget.captured != widget.captured ||
         oldWidget.returning != widget.returning) {
       _syncMotion();
+    }
+  }
+
+  void _syncSelectionPulse() {
+    final bool canPulse = widget.highlighted &&
+        !widget.moving &&
+        !widget.captured &&
+        !widget.returning &&
+        !_reduceMotion;
+    if (canPulse) {
+      if (!_selectionController.isAnimating) {
+        _selectionController.repeat(reverse: true);
+      }
+    } else {
+      _selectionController.reset();
     }
   }
 
@@ -107,6 +140,7 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
 
   @override
   void dispose() {
+    _selectionController.dispose();
     _motionController.dispose();
     super.dispose();
   }
@@ -126,114 +160,112 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 150),
           opacity: widget.dimmed ? 0.28 : 1,
-          child: AnimatedScale(
-            scale: widget.highlighted ? 1.09 : 1,
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutBack,
-            alignment: Alignment.bottomCenter,
-            child: AnimatedBuilder(
-              animation: _motionController,
-              child: SvgPicture.asset(
-                GameAssetPaths.pawnFor(displayColor),
-                fit: BoxFit.contain,
-                alignment: Alignment.bottomCenter,
-              ),
-              builder: (context, pawn) {
-                final double t = _motionController.value;
+          child: AnimatedBuilder(
+            animation: _motionController,
+            child: SvgPicture.asset(
+              GameAssetPaths.pawnFor(displayColor),
+              fit: BoxFit.contain,
+              alignment: Alignment.bottomCenter,
+            ),
+            builder: (context, pawn) {
+              final double t = _motionController.value;
 
-                final double lift = widget.returning
-                    ? math.sin(t * math.pi).abs()
-                    : widget.moving
-                        ? math.sin(t * math.pi).abs()
-                        : 0;
+              final double lift = widget.returning
+                  ? math.sin(t * math.pi).abs()
+                  : widget.moving
+                      ? math.sin(t * math.pi).abs()
+                      : 0;
 
-                final double hop = widget.returning
-                    ? -lift * widget.size * 0.52
-                    : widget.moving
-                        ? -lift * widget.size * 0.28
-                        : 0;
+              final double hop = widget.returning
+                  ? -lift * widget.size * 0.52
+                  : widget.moving
+                      ? -lift * widget.size * 0.28
+                      : 0;
 
-                final double squash = widget.returning
-                    ? 1 - lift * 0.05
-                    : widget.moving
-                        ? 1 - lift * 0.055
-                        : 1;
+              final double squash = widget.returning
+                  ? 1 - lift * 0.05
+                  : widget.moving
+                      ? 1 - lift * 0.055
+                      : 1;
 
-                final double screenPop = widget.moving ? 1 + lift * 0.10 : 1;
+              final double screenPop = widget.moving ? 1 + lift * 0.10 : 1;
 
-                final double shake = widget.captured
-                    ? math.sin(t * math.pi * 10) * widget.size * 0.15 * (1 - t)
-                    : 0;
+              final double shake = widget.captured
+                  ? math.sin(t * math.pi * 10) * widget.size * 0.15 * (1 - t)
+                  : 0;
 
-                final double captureScale = widget.captured
-                    ? 1 - (0.28 * Curves.easeIn.transform(t))
-                    : widget.returning
-                        ? 0.92 + lift * 0.12
-                        : 1;
+              final double captureScale = widget.captured
+                  ? 1 - (0.28 * Curves.easeIn.transform(t))
+                  : widget.returning
+                      ? 0.92 + lift * 0.12
+                      : 1;
 
-                return SizedBox(
-                  width: widget.size,
-                  height: widget.size * 1.30,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      if (widget.shielded)
-                        Positioned(
-                          left: -widget.size * 0.18,
-                          right: -widget.size * 0.18,
-                          bottom: widget.size * 0.04,
-                          height: widget.size * 0.72,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: const Color(0x9429D9FF),
-                                  blurRadius: widget.size * 0.58,
-                                  spreadRadius: widget.size * 0.025,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                      // Ground shadow.
+              return SizedBox(
+                width: widget.size,
+                height: widget.size * 1.30,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.bottomCenter,
+                  children: [
+                    if (widget.shielded)
                       Positioned(
-                        bottom: widget.size * 0.025,
-                        child: Container(
-                          width: widget.size * (0.62 - lift * 0.10),
-                          height: widget.size * 0.075,
+                        left: -widget.size * 0.18,
+                        right: -widget.size * 0.18,
+                        bottom: widget.size * 0.04,
+                        height: widget.size * 0.72,
+                        child: DecoratedBox(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
+                            shape: BoxShape.circle,
                             boxShadow: <BoxShadow>[
                               BoxShadow(
-                                color: Colors.black.withValues(
-                                  alpha: 0.28 - lift * 0.10,
-                                ),
-                                blurRadius: widget.size * 0.11,
-                                spreadRadius: widget.size * 0.005,
+                                color: const Color(0x9429D9FF),
+                                blurRadius: widget.size * 0.58,
+                                spreadRadius: widget.size * 0.025,
                               ),
                             ],
                           ),
                         ),
                       ),
 
-                      // -------------------------------------------------
-                      // PAWN
-                      // -------------------------------------------------
-                      Transform.translate(
-                        offset: Offset(shake, hop + widget.size * 0.08),
-                        child: Transform.scale(
-                          scaleX: captureScale / squash * screenPop,
-                          scaleY: captureScale *
-                              squash *
-                              screenPop *
-                              _pawnHeightScale,
-                          alignment: Alignment.bottomCenter,
-                          child: SizedBox(
-                            width: widget.size * 1.92,
-                            height: widget.size * 1.30,
+                    // Ground shadow.
+                    Positioned(
+                      bottom: widget.size * 0.025,
+                      child: Container(
+                        width: widget.size * (0.62 - lift * 0.10),
+                        height: widget.size * 0.075,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: 0.28 - lift * 0.10,
+                              ),
+                              blurRadius: widget.size * 0.11,
+                              spreadRadius: widget.size * 0.005,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // -------------------------------------------------
+                    // PAWN
+                    // -------------------------------------------------
+                    Transform.translate(
+                      offset: Offset(shake, hop + widget.size * 0.08),
+                      child: Transform.scale(
+                        scaleX: captureScale / squash * screenPop,
+                        scaleY: captureScale *
+                            squash *
+                            screenPop *
+                            _pawnHeightScale,
+                        alignment: Alignment.bottomCenter,
+                        child: SizedBox(
+                          width: widget.size * 1.92,
+                          height: widget.size * 1.30,
+                          child: ScaleTransition(
+                            scale: _selectionScale,
+                            alignment: const Alignment(0, 0.75),
                             child: Stack(
                               fit: StackFit.expand,
                               clipBehavior: Clip.none,
@@ -260,73 +292,54 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                                       ),
                                     ),
                                   ),
-                                if (_showBeam)
-                                  Positioned(
-                                    left: 0,
-                                    right: 0,
-                                    bottom: widget.size * 0.10,
-                                    child: Center(
-                                      child: Container(
-                                        width: widget.size * 0.88,
-                                        height: widget.size * 0.24,
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          border: Border.all(
-                                            color: const Color(0x80000000),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
                                 pawn!,
                               ],
                             ),
                           ),
                         ),
                       ),
+                    ),
 
-                      // Shield badge.
-                      if (widget.shielded)
-                        Positioned(
-                          right: -widget.size * 0.06,
-                          top: widget.size * 0.01,
-                          child: Container(
-                            width: widget.size * 0.38,
-                            height: widget.size * 0.38,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: <Color>[
-                                  Color(0xFF67F0FF),
-                                  Color(0xFF0876E8),
-                                ],
-                              ),
-                              border: Border.all(
-                                color: Colors.white,
-                                width: 1,
-                              ),
-                              boxShadow: const <BoxShadow>[
-                                BoxShadow(
-                                  color: Color(0xAA00C8FF),
-                                  blurRadius: 8,
-                                ),
+                    // Shield badge.
+                    if (widget.shielded)
+                      Positioned(
+                        right: -widget.size * 0.06,
+                        top: widget.size * 0.01,
+                        child: Container(
+                          width: widget.size * 0.38,
+                          height: widget.size * 0.38,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: <Color>[
+                                Color(0xFF67F0FF),
+                                Color(0xFF0876E8),
                               ],
                             ),
-                            child: Icon(
-                              Icons.shield_rounded,
-                              size: widget.size * 0.23,
+                            border: Border.all(
                               color: Colors.white,
+                              width: 1,
                             ),
+                            boxShadow: const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0xAA00C8FF),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            Icons.shield_rounded,
+                            size: widget.size * 0.23,
+                            color: Colors.white,
                           ),
                         ),
-                    ],
-                  ),
-                );
-              },
-            ),
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
