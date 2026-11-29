@@ -7,6 +7,7 @@ import '../../../core/theme/ludo_global_tokens.dart';
 import '../../../core/widgets/game_background.dart';
 import '../../ludo/domain/entities/game_config.dart';
 import '../../matchmaking/presentation/match_type_screen.dart';
+import 'widgets/how_to_play_sheet.dart';
 import 'widgets/ludo_mode_card.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -187,6 +188,12 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 8),
+                            TextButton.icon(
+                              key: const Key('how_to_play_button'),
+                              onPressed: () => HowToPlaySheet.show(context),
+                              icon: const Icon(Icons.menu_book_rounded, size: 18),
+                              label: const Text('How to Play'),
+                            ),
                             TextButton.icon(
                               key: const Key('privacy_policy_button'),
                               onPressed: () => _openPrivacyPolicy(context),
