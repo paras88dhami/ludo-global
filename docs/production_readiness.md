@@ -11,6 +11,21 @@
 
 Reference: https://developers.google.com/admob/flutter/privacy
 
+### Simulate EEA consent on a registered Android test device
+
+Run the debug app and copy the hashed UMP test-device ID from its log output.
+Then run:
+
+```sh
+flutter run --dart-define=LUDO_UMP_TEST_DEVICE_ID=YOUR_HASHED_TEST_DEVICE_ID
+```
+
+The geography override is debug-only. Release builds ignore this setting. Debug
+builds already use demo ad units. For an actual signed release build, configure
+AdMob test devices and verify real-region consent behavior without clicking live ads.
+To repeat first-install consent, clear only the test app's storage or reinstall it;
+this removes local preferences and any saved rewards on that test device.
+
 ## Feedback form (account owner)
 
 Create a Google Form titled Ludo Global Feedback. Ask which mode was played, whether a match was completed, whether any issue or crash occurred, and what could be improved. Make contact information optional; do not collect unnecessary personal data. Publish it for responders and copy the responder URL. Test the form as a non-owner before distributing it.

@@ -70,12 +70,28 @@ class AdService extends ChangeNotifier {
     }
   }
 
+  ConsentRequestParameters _consentRequestParameters() {
+    const String testDeviceId =
+        String.fromEnvironment('LUDO_UMP_TEST_DEVICE_ID');
+
+    // Debug-only geography simulation; release builds always use real geography.
+    if (kDebugMode && testDeviceId.isNotEmpty) {
+      return ConsentRequestParameters(
+        consentDebugSettings: ConsentDebugSettings(
+          debugGeography: DebugGeography.debugGeographyEea,
+          testIdentifiers: [testDeviceId],
+        ),
+      );
+    }
+    return ConsentRequestParameters();
+  }
+
   Future<bool> _requestConsentInfoUpdate() async {
     final Completer<bool> result = Completer<bool>();
 
     try {
       ConsentInformation.instance.requestConsentInfoUpdate(
-        ConsentRequestParameters(),
+        _consentRequestParameters(),
         () {
           if (!result.isCompleted) {
             result.complete(true);

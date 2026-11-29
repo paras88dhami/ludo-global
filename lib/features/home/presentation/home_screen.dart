@@ -108,9 +108,9 @@ class HomeScreen extends StatelessWidget {
 
     final String message = switch (outcome) {
       RewardedAdOutcome.earned =>
-        'Reward earned: your next match is ad-free.',
+        'Reward earned: your next eligible match-end ad will be skipped.',
       RewardedAdOutcome.dismissedWithoutReward =>
-        'Finish the ad to earn an ad-free match.',
+        'Finish the video to skip the next eligible match-end ad.',
       RewardedAdOutcome.unavailable =>
         'The rewarded ad is still loading. Try again in a moment.',
     };
@@ -207,7 +207,7 @@ class HomeScreen extends StatelessWidget {
                                   size: 19,
                                 ),
                                 label: const Text(
-                                  'Watch Ad • Get 1 Ad-Free Match',
+                                  'Watch Ad • Skip Next Match-End Ad',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
