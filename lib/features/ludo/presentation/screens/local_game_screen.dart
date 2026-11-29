@@ -20,7 +20,6 @@ import '../../domain/rules/classic_rules.dart';
 import '../services/game_feedback_service.dart';
 import '../widgets/game_board_stage.dart';
 import '../widgets/game_fx_overlay.dart';
-import '../widgets/gameplay_callout.dart';
 import '../widgets/gameplay_header.dart';
 import '../widgets/ludo_board.dart';
 import '../widgets/match_result_dialog.dart';
@@ -649,13 +648,16 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
                         gameState: _state,
                         diceValue: _lastDiceValue,
                         diceRolling: _isRolling,
+                        moveInProgress: _isMoving,
+                        turnAnnouncement: _message,
                         diceEnabled: canRoll,
                         onRoll: () => unawaited(_rollDice()),
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds:
-                              _state.movableTokenIds.toSet(),
+                          movableTokenIds: _isBusy
+                              ? const <int>{}
+                              : _state.movableTokenIds.toSet(),
                           visualPathOverrides: _visualPathOverrides,
                           movingTokenId: _movingTokenId,
                           capturedTokenIds: _capturedTokenIds,
@@ -663,11 +665,6 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
                           onTokenTap: _onTokenTap,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    GameplayCallout(
-                      message: _message,
-                      color: currentColor,
                     ),
                   ],
                 ),

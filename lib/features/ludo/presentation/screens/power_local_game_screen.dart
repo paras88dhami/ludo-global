@@ -11,8 +11,6 @@ import '../../domain/entities/game_config.dart';
 import '../../domain/entities/game_phase.dart';
 import '../../domain/entities/ludo_game_event.dart';
 import '../../domain/entities/ludo_game_state.dart';
-import '../../domain/entities/ludo_player.dart';
-import '../../domain/entities/player_color.dart';
 import '../../domain/entities/power_type.dart';
 import '../../domain/power/power_game_event.dart';
 import '../../domain/power/power_inventory.dart';
@@ -23,7 +21,6 @@ import '../../domain/rules/classic_rules.dart';
 import '../services/game_feedback_service.dart';
 import '../widgets/game_board_stage.dart';
 import '../widgets/game_fx_overlay.dart';
-import '../widgets/gameplay_callout.dart';
 import '../widgets/gameplay_header.dart';
 import '../widgets/ludo_board.dart';
 import '../widgets/match_result_dialog.dart';
@@ -881,20 +878,8 @@ class _PowerLocalGameScreenState
     }
   }
 
-  Color _playerColor(PlayerColor color) {
-    return switch (color) {
-      PlayerColor.red => LudoGlobalColors.red,
-      PlayerColor.green => LudoGlobalColors.green,
-      PlayerColor.yellow => LudoGlobalColors.gold,
-      PlayerColor.blue => LudoGlobalColors.electricBlue,
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
-    final LudoPlayer current = _state.currentPlayer;
-    final Color currentColor = _playerColor(current.color);
-
     return Scaffold(
       body: Stack(
         children: [
@@ -919,13 +904,16 @@ class _PowerLocalGameScreenState
                         gameState: _state,
                         diceValue: _lastDiceValue,
                         diceRolling: _isRolling,
+                        moveInProgress: _isMoving,
+                        turnAnnouncement: _message,
                         diceEnabled: _canRoll,
                         onRoll: () => unawaited(_rollDice()),
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds:
-                              _state.movableTokenIds.toSet(),
+                          movableTokenIds: _isBusy
+                              ? const <int>{}
+                              : _state.movableTokenIds.toSet(),
                           visualPathOverrides: _visualPathOverrides,
                           movingTokenId: _movingTokenId,
                           capturedTokenIds: _capturedTokenIds,
@@ -940,11 +928,6 @@ class _PowerLocalGameScreenState
                           onTokenTap: _onTokenTap,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    GameplayCallout(
-                      message: _message,
-                      color: currentColor,
                     ),
                     const SizedBox(height: 8),
                     PowerActionBar(

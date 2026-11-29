@@ -139,10 +139,10 @@
 <rect x="700" y="1200" width="100" height="100" fill="#09B765" stroke="#1F2328" stroke-width="2" rx="0"/>
 <rect x="700" y="1300" width="100" height="100" fill="#09B765" stroke="#1F2328" stroke-width="2" rx="0"/>
 <rect x="600" y="600" width="300" height="300" fill="#FFFFFF" stroke="#1F2328" stroke-width="2"/>
-<polygon points="600,600 900,600 750,750" fill="#FFD600" stroke="#1F2328" stroke-width="2"/>
-<polygon points="900,600 900,900 750,750" fill="#0D7DF2" stroke="#1F2328" stroke-width="2"/>
-<polygon points="900,900 600,900 750,750" fill="#F52B2F" stroke="#1F2328" stroke-width="2"/>
-<polygon points="600,900 600,600 750,750" fill="#09B765" stroke="#1F2328" stroke-width="2"/>
+<polygon points="600,600 900,600 750,750" fill="#0D7DF2" stroke="#1F2328" stroke-width="2"/>
+<polygon points="900,600 900,900 750,750" fill="#F52B2F" stroke="#1F2328" stroke-width="2"/>
+<polygon points="900,900 600,900 750,750" fill="#09B765" stroke="#1F2328" stroke-width="2"/>
+<polygon points="600,900 600,600 750,750" fill="#FFD600" stroke="#1F2328" stroke-width="2"/>
 <rect x="200" y="800" width="100" height="100" fill="#ECEFF1" stroke="#1F2328" stroke-width="2" rx="0"/>
 <polygon points="250.00,817.00 258.82,837.86 281.38,839.80 264.27,854.64 269.40,876.70 250.00,865.00 230.60,876.70 235.73,854.64 218.62,839.80 241.18,837.86" fill="#7D858C" stroke="#5F666C" stroke-width="2" stroke-linejoin="round"/>
 <rect x="600" y="200" width="100" height="100" fill="#ECEFF1" stroke="#1F2328" stroke-width="2" rx="0"/>
