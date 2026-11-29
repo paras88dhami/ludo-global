@@ -21,19 +21,11 @@ abstract final class PowerRules {
   /// Pre-approved neutral shared-track cells. These deliberately exclude all
   /// safe/star cells and all four player start cells.
   static const List<int> pickupEligibleGlobalIndices = <int>[
-    4,
-    6,
-    10,
-    15,
-    18,
-    24,
-    29,
-    32,
-    37,
-    42,
-    45,
-    50,
+    3, 4, 6, 10, 11, 15, 16, 18, 19, 24,
+    29, 30, 32, 36, 37, 41, 42, 44, 45, 50,
   ];
+
+  static const int pickupsPerType = 2;
 
   static const int doubleDistanceMultiplier = 2;
 

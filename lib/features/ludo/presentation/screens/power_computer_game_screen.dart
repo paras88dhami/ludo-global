@@ -943,10 +943,10 @@ class _PowerComputerGameScreenState
                           returningTokenIds: _returningTokenIds,
                           shieldedTokenIds:
                               _powerState.shields.keys.toSet(),
-                          powerPickupPositions: <PowerType, int>{
+                          powerPickupPositions: <int, PowerType>{
                             for (final entry
                                 in _powerState.pickups.entries)
-                              entry.key: entry.value.globalIndex,
+                              entry.key: entry.value.type,
                           },
                           onTokenTap: _onHumanTokenTap,
                         ),

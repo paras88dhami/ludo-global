@@ -259,21 +259,21 @@ PowerInventory _inventory({
   );
 }
 
-Map<PowerType, BoardPowerPickup> _pickups() {
-  return const <PowerType, BoardPowerPickup>{
-    PowerType.doubleDistance: BoardPowerPickup(
+Map<int, BoardPowerPickup> _pickups() {
+  return const <int, BoardPowerPickup>{
+    4: BoardPowerPickup(
       type: PowerType.doubleDistance,
       globalIndex: 4,
     ),
-    PowerType.shield: BoardPowerPickup(
+    10: BoardPowerPickup(
       type: PowerType.shield,
       globalIndex: 10,
     ),
-    PowerType.diceControl: BoardPowerPickup(
+    15: BoardPowerPickup(
       type: PowerType.diceControl,
       globalIndex: 15,
     ),
-    PowerType.bonusRoll: BoardPowerPickup(
+    18: BoardPowerPickup(
       type: PowerType.bonusRoll,
       globalIndex: 18,
     ),

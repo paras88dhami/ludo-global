@@ -27,7 +27,7 @@ void main() {
   );
 
   group('Power Ludo V2 pickups', () {
-    test('starts with zero held powers and four unique board pickups', () {
+    test('starts with zero held powers and eight unique board pickups', () {
       final PowerLudoState state = engine.createGame(
         config: const LudoGameConfig(
           mode: LudoGameMode.power,
@@ -44,11 +44,20 @@ void main() {
         }
       }
 
-      expect(state.pickups.length, 4);
+      expect(state.pickups.length, 8);
       expect(
         state.pickups.values.map((pickup) => pickup.globalIndex).toSet().length,
-        4,
+        8,
       );
+
+      for (final PowerType type in PowerType.values) {
+        final List<int> positions = state.pickups.values
+            .where((pickup) => pickup.type == type)
+            .map((pickup) => pickup.globalIndex)
+            .toList();
+        expect(positions.length, 2);
+        expect((positions.first - positions.last).abs(), 26);
+      }
 
       for (final pickup in state.pickups.values) {
         expect(
@@ -90,7 +99,7 @@ void main() {
         1,
       );
       expect(
-        result.state.pickups[PowerType.doubleDistance]!.globalIndex,
+        result.state.pickups.values.firstWhere((pickup) => pickup.type == PowerType.doubleDistance).globalIndex,
         isNot(landingGlobalIndex),
       );
       expect(
@@ -131,7 +140,7 @@ void main() {
         0,
       );
       expect(
-        result.state.pickups[PowerType.doubleDistance]!.globalIndex,
+        result.state.pickups.values.firstWhere((pickup) => pickup.type == PowerType.doubleDistance).globalIndex,
         passingGlobalIndex,
       );
     });
@@ -164,7 +173,7 @@ void main() {
         0,
       );
       expect(
-        result.state.pickups[PowerType.bonusRoll]!.globalIndex,
+        result.state.pickups.values.firstWhere((pickup) => pickup.type == PowerType.bonusRoll).globalIndex,
         isNot(landingGlobalIndex),
       );
       expect(
@@ -347,26 +356,26 @@ void main() {
   });
 }
 
-Map<PowerType, BoardPowerPickup> _pickups({
+Map<int, BoardPowerPickup> _pickups({
   int doubleDistance = 4,
   int shield = 10,
   int diceControl = 15,
   int bonusRoll = 18,
 }) {
-  return <PowerType, BoardPowerPickup>{
-    PowerType.doubleDistance: BoardPowerPickup(
+  return <int, BoardPowerPickup>{
+    doubleDistance: BoardPowerPickup(
       type: PowerType.doubleDistance,
       globalIndex: doubleDistance,
     ),
-    PowerType.shield: BoardPowerPickup(
+    shield: BoardPowerPickup(
       type: PowerType.shield,
       globalIndex: shield,
     ),
-    PowerType.diceControl: BoardPowerPickup(
+    diceControl: BoardPowerPickup(
       type: PowerType.diceControl,
       globalIndex: diceControl,
     ),
-    PowerType.bonusRoll: BoardPowerPickup(
+    bonusRoll: BoardPowerPickup(
       type: PowerType.bonusRoll,
       globalIndex: bonusRoll,
     ),
@@ -398,7 +407,7 @@ PowerLudoState _stateWithTokens({
   PowerInventory? redInventory,
   PowerInventory? greenInventory,
   Map<int, ShieldEffect> shields = const <int, ShieldEffect>{},
-  Map<PowerType, BoardPowerPickup>? pickups,
+  Map<int, BoardPowerPickup>? pickups,
 }) {
   List<LudoToken> buildTokens(
     PlayerColor color,
