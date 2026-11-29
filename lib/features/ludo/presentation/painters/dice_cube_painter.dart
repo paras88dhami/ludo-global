@@ -1,11 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../animations/dice_roll_animation.dart';
 
-/// Projects a solid six-faced cube onto a Flutter canvas. No image swapping,
-/// platform views, external assets, or physics dependencies are required.
+/// Renders a single rounded solid die with smooth normals across its bevels.
 class DiceCubePainter extends CustomPainter {
   const DiceCubePainter({
     required this.frame,
@@ -14,6 +14,14 @@ class DiceCubePainter extends CustomPainter {
 
   final DiceRollFrame Function() frame;
   final Animation<double> animation;
+
+  // The cube spans -1 to 1. A radius of 0.28 is 14% of its full width.
+  static const double _cornerRadius = 0.28;
+  static const double _core = 1 - _cornerRadius;
+  static const List<double> _grid = <double>[
+    -1, -0.93, -0.86, -0.79, -_core,
+    _core, 0.79, 0.86, 0.93, 1,
+  ];
 
   static const List<_Face> _faces = <_Face>[
     _Face(1, _Vector(0, 0, 1), _Vector(1, 0, 0), _Vector(0, 1, 0)),
@@ -43,6 +51,46 @@ class DiceCubePainter extends CustomPainter {
     ],
   ];
 
+  // Object-space geometry is generated once, not on every animation frame.
+  static final _Mesh _mesh = _buildMesh();
+  static final _Vector _light = const _Vector(-0.40, -0.52, 0.75).unit();
+  static final _Vector _halfLight =
+      const _Vector(-0.40, -0.52, 1.75).unit();
+
+  static _Mesh _buildMesh() {
+    final List<_MeshVertex> vertices = <_MeshVertex>[];
+    final List<int> triangles = <int>[];
+    final int stride = _grid.length;
+    for (final _Face face in _faces) {
+      final int base = vertices.length;
+      for (final double v in _grid) {
+        for (final double u in _grid) {
+          final _Vector point = face.point(u, v);
+          final _Vector core = _Vector(
+            point.x.clamp(-_core, _core).toDouble(),
+            point.y.clamp(-_core, _core).toDouble(),
+            point.z.clamp(-_core, _core).toDouble(),
+          );
+          final _Vector normal = (point - core).unit();
+          vertices.add(_MeshVertex(
+            position: core + normal * _cornerRadius,
+            normal: normal,
+          ));
+        }
+      }
+      for (int row = 0; row < stride - 1; row++) {
+        for (int column = 0; column < stride - 1; column++) {
+          final int a = base + row * stride + column;
+          final int b = a + 1;
+          final int c = a + stride;
+          final int d = c + 1;
+          triangles.addAll(<int>[a, b, d, a, d, c]);
+        }
+      }
+    }
+    return _Mesh(vertices: vertices, triangles: triangles);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) {
@@ -51,135 +99,193 @@ class DiceCubePainter extends CustomPainter {
     final DiceRollFrame pose = frame();
     final double extent = size.shortestSide;
     final double half = extent * 0.315;
-    final double camera = 7 * half;
     final Offset center = Offset(
       size.width / 2 + pose.horizontal * extent,
       size.height / 2 - pose.lift * extent,
     );
 
-    // The shadow stays on the ground while the cube lifts and rotates.
-    final double shadowScale = 1 - pose.lift * 1.1;
-    final Rect shadow = Rect.fromCenter(
-      center: Offset(center.dx, size.height / 2 + half * 1.13),
-      width: half * 1.9 * shadowScale,
-      height: half * 0.30 * shadowScale,
-    );
-    canvas.drawOval(
-      shadow,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.28 - pose.lift * 0.45)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, extent * 0.045),
-    );
+    _paintShadow(canvas, size, pose, half, center.dx);
 
-    // Rotate the entire cube, then apply a small fixed camera tilt.
-    _Vector rotate(_Vector point) => point
+    // Rotate the basis once. Every point and normal then uses the same
+    // transform, including the pips and the curved corner geometry.
+    _Vector rotateBasis(_Vector point) => point
         .rotateX(pose.x)
         .rotateY(pose.y)
         .rotateZ(pose.z)
         .rotateX(-0.13)
         .rotateY(0.16);
 
+    final _Vector axisX = rotateBasis(const _Vector(1, 0, 0));
+    final _Vector axisY = rotateBasis(const _Vector(0, 1, 0));
+    final _Vector axisZ = rotateBasis(const _Vector(0, 0, 1));
+
+    _Vector rotate(_Vector point) =>
+        axisX * point.x + axisY * point.y + axisZ * point.z;
+
     Offset project(_Vector point) {
       final _Vector rotated = rotate(point);
-      final double perspective = camera / (camera - rotated.z * half);
+      final double perspective = 7 / (7 - rotated.z);
       return center + Offset(rotated.x, rotated.y) * half * perspective;
     }
 
-    final List<_Face> visible = _faces.where((_Face face) {
-      final _Vector normal = rotate(face.normal);
-      // Camera is at (0, 0, 7) in cube units.
-      return normal.z * 7 > 1;
-    }).toList()
-      ..sort((_Face a, _Face b) =>
-          rotate(a.normal).z.compareTo(rotate(b.normal).z));
+    final List<Offset> positions = <Offset>[];
+    final List<Color> colors = <Color>[];
+    for (final _MeshVertex vertex in _mesh.vertices) {
+      positions.add(project(vertex.position));
+      colors.add(_resinColor(rotate(vertex.normal)));
+    }
 
-    for (final _Face face in visible) {
-      final _Vector normal = rotate(face.normal);
-      final double light = (0.62 + 0.26 * normal.z -
-              0.15 * normal.y - 0.10 * normal.x)
-          .clamp(0.35, 1.0)
-          .toDouble();
-      final List<Offset> corners = <Offset>[
-        project(face.point(-1, -1)),
-        project(face.point(1, -1)),
-        project(face.point(1, 1)),
-        project(face.point(-1, 1)),
-      ];
-      final Path shell = Path()..addPolygon(corners, true);
-      final Rect bounds = shell.getBounds();
-      if (bounds.isEmpty) {
+    // The rounded cube is convex. Cull back-facing triangles, so no hidden
+    // surface is painted through the body during a tumble.
+    final List<int> visible = <int>[];
+    for (int i = 0; i < _mesh.triangles.length; i += 3) {
+      final int a = _mesh.triangles[i];
+      final int b = _mesh.triangles[i + 1];
+      final int c = _mesh.triangles[i + 2];
+      final Offset ab = positions[b] - positions[a];
+      final Offset ac = positions[c] - positions[a];
+      if (ab.dx * ac.dy - ab.dy * ac.dx > 0) {
+        visible.addAll(<int>[a, b, c]);
+      }
+    }
+
+    // One mesh draw with interpolated vertex colors avoids dark face borders
+    // and keeps the material continuous across the rounded silhouette.
+    canvas.drawVertices(
+      ui.Vertices(
+        ui.VertexMode.triangles,
+        positions,
+        colors: colors,
+        indices: visible,
+      ),
+      BlendMode.modulate,
+      Paint()..color = Colors.white,
+    );
+
+    for (final _Face face in _faces) {
+      if (rotate(face.normal).z * 7 <= 1) {
         continue;
       }
-
-      canvas.drawPath(
-        shell,
-        Paint()
-          ..color = Color.lerp(
-            const Color(0xFF778398),
-            const Color(0xFFEBEDF4),
-            light,
-          )!,
-      );
-      final List<Offset> inset = <Offset>[
-        project(face.point(-0.94, -0.94)),
-        project(face.point(0.94, -0.94)),
-        project(face.point(0.94, 0.94)),
-        project(face.point(-0.94, 0.94)),
-      ];
-      final Path surface = _roundedPolygon(inset);
-      canvas.drawPath(
-        surface,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[
-              Color.lerp(const Color(0xFF8995A8), Colors.white, light)!,
-              Color.lerp(const Color(0xFF69768A), const Color(0xFFD9DFE9), light)!,
-            ],
-          ).createShader(bounds),
-      );
-
       for (final Offset pip in _pips[face.value - 1]) {
-        final Path dot = Path();
-        for (int index = 0; index < 16; index++) {
-          final double angle = index * math.pi / 8;
-          final Offset point = project(face.point(
-            pip.dx + 0.155 * math.cos(angle),
-            pip.dy + 0.155 * math.sin(angle),
-          ));
-          if (index == 0) {
-            dot.moveTo(point.dx, point.dy);
-          } else {
-            dot.lineTo(point.dx, point.dy);
-          }
-        }
-        dot.close();
-        canvas.drawPath(dot, Paint()..color = const Color(0xFF0B172C));
+        _paintPip(canvas, face, pip, project);
       }
     }
   }
 
-  Path _roundedPolygon(List<Offset> corners) {
-    final Path path = Path();
-    for (int index = 0; index < corners.length; index++) {
-      final Offset corner = corners[index];
-      final Offset previous = corners[(index + 3) % 4];
-      final Offset next = corners[(index + 1) % 4];
-      final Offset start = Offset.lerp(corner, previous, 0.12)!;
-      final Offset end = Offset.lerp(corner, next, 0.12)!;
-      if (index == 0) {
-        path.moveTo(start.dx, start.dy);
-      } else {
-        path.lineTo(start.dx, start.dy);
-      }
-      path.quadraticBezierTo(corner.dx, corner.dy, end.dx, end.dy);
+  Color _resinColor(_Vector normal) {
+    final double diffuse = math.max(0.0, normal.dot(_light));
+    final double specular = math.pow(
+      math.max(0.0, normal.dot(_halfLight)),
+      20,
+    ).toDouble();
+    final double brightness =
+        (0.14 + 0.76 * diffuse + 0.10 * specular).clamp(0.0, 1.0).toDouble();
+    return Color.lerp(
+      const Color(0xFFB0B4B8),
+      const Color(0xFFFFFDF7),
+      brightness,
+    )!;
+  }
+
+  void _paintShadow(
+    Canvas canvas,
+    Size size,
+    DiceRollFrame pose,
+    double half,
+    double centerX,
+  ) {
+    final double shadowScale = 1 - pose.lift * 1.1;
+    final Rect shadow = Rect.fromCenter(
+      center: Offset(centerX, size.height / 2 + half * 1.13),
+      width: half * 1.9 * shadowScale,
+      height: half * 0.30 * shadowScale,
+    );
+    canvas.drawOval(
+      shadow,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.25 - pose.lift * 0.40)
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          size.shortestSide * (0.035 + pose.lift * 0.045),
+        ),
+    );
+  }
+
+  void _paintPip(
+    Canvas canvas,
+    _Face face,
+    Offset pip,
+    Offset Function(_Vector) project,
+  ) {
+    final Path rim = _pipPath(face, pip, 0.158, project);
+    final Rect bounds = rim.getBounds();
+    if (bounds.isEmpty) {
+      return;
     }
-    return path..close();
+
+    // Dark upper lip and a subtle lower highlight suggest an inset, rather
+    // than a shiny sticker. The pip remains anchored to the flat face.
+    canvas.drawPath(
+      rim,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Color(0xFF777975), Color(0xFFECEAE4)],
+        ).createShader(bounds),
+    );
+
+    final Path inset = _pipPath(face, pip, 0.137, project);
+    final Rect insetBounds = inset.getBounds();
+    if (insetBounds.isEmpty) {
+      return;
+    }
+    canvas.drawPath(
+      inset,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Color(0xFF141719), Color(0xFF303336)],
+        ).createShader(insetBounds),
+    );
+  }
+
+  Path _pipPath(
+    _Face face,
+    Offset pip,
+    double radius,
+    Offset Function(_Vector) project,
+  ) {
+    final List<Offset> points = <Offset>[];
+    for (int index = 0; index < 24; index++) {
+      final double angle = index * math.pi / 12;
+      points.add(project(face.point(
+        pip.dx + radius * math.cos(angle),
+        pip.dy + radius * math.sin(angle),
+      )));
+    }
+    return Path()..addPolygon(points, true);
   }
 
   @override
   bool shouldRepaint(covariant DiceCubePainter oldDelegate) => true;
+}
+
+@immutable
+class _Mesh {
+  const _Mesh({required this.vertices, required this.triangles});
+
+  final List<_MeshVertex> vertices;
+  final List<int> triangles;
+}
+
+@immutable
+class _MeshVertex {
+  const _MeshVertex({required this.position, required this.normal});
+
+  final _Vector position;
+  final _Vector normal;
 }
 
 @immutable
@@ -191,11 +297,7 @@ class _Face {
   final _Vector right;
   final _Vector down;
 
-  _Vector point(double u, double v) => _Vector(
-        normal.x + right.x * u + down.x * v,
-        normal.y + right.y * u + down.y * v,
-        normal.z + right.z * u + down.z * v,
-      );
+  _Vector point(double u, double v) => normal + right * u + down * v;
 }
 
 @immutable
@@ -205,6 +307,19 @@ class _Vector {
   final double x;
   final double y;
   final double z;
+
+  _Vector operator +(_Vector other) =>
+      _Vector(x + other.x, y + other.y, z + other.z);
+
+  _Vector operator -(_Vector other) =>
+      _Vector(x - other.x, y - other.y, z - other.z);
+
+  _Vector operator *(double factor) =>
+      _Vector(x * factor, y * factor, z * factor);
+
+  double dot(_Vector other) => x * other.x + y * other.y + z * other.z;
+
+  _Vector unit() => this * (1 / math.sqrt(dot(this)));
 
   _Vector rotateX(double a) => _Vector(
         x,
