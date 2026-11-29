@@ -85,4 +85,54 @@ void main() {
     expect(find.byType(TurnGlow), findsNothing);
     expect(find.byIcon(Icons.shield_rounded), findsOneWidget);
   });
+
+  testWidgets('selectable pawns grow and return to normal size', (tester) async {
+    Future<void> showPawn({
+      bool highlighted = false,
+      bool moving = false,
+      bool reduceMotion = false,
+    }) {
+      return tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduceMotion),
+          child: Center(
+            child: PremiumLudoToken(
+              playerColor: PlayerColor.blue,
+              highlighted: highlighted,
+              moving: moving,
+            ),
+          ),
+        ),
+      ));
+    }
+
+    double selectionScale() {
+      final pulse = find.descendant(
+        of: find.byType(PremiumLudoToken),
+        matching: find.byType(ScaleTransition),
+      );
+      return tester.widget<ScaleTransition>(pulse).scale.value;
+    }
+
+    await showPawn(highlighted: true);
+    expect(selectionScale(), 1.0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(selectionScale(), closeTo(1.08, 0.001));
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(selectionScale(), closeTo(1.0, 0.001));
+
+    await tester.pump(const Duration(milliseconds: 270));
+    await showPawn(highlighted: true, moving: true);
+    expect(selectionScale(), 1.0);
+
+    await showPawn(highlighted: true, reduceMotion: true);
+    await tester.pumpAndSettle();
+    expect(selectionScale(), 1.0);
+    expect(find.byType(TurnGlow), findsOneWidget);
+
+    await showPawn();
+    expect(selectionScale(), 1.0);
+    expect(find.byType(TurnGlow), findsNothing);
+  });
 }
