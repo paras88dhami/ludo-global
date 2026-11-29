@@ -70,6 +70,9 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
           curve: Curves.easeOutCubic,
           child: icon,
           builder: (context, progress, child) {
+            if (progress >= 1) {
+              return SizedBox.square(dimension: widget.size);
+            }
             return Transform.translate(
               offset: Offset(0, -widget.size * (0.30 + progress * 0.70)),
               child: Opacity(opacity: 1 - progress, child: child),
