@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_global/app/ludo_global_app.dart';
 import 'package:ludo_global/features/ludo/domain/entities/game_config.dart';
@@ -33,6 +32,7 @@ void main() {
       find.byKey(const Key('ad_privacy_choices_button')),
       findsNothing,
     );
+    expect(find.text('Send Feedback'), findsNothing);
     expect(find.text('Lv. 1'), findsNothing);
     expect(find.text('12,500'), findsNothing);
     expect(find.text('320'), findsNothing);
@@ -63,30 +63,6 @@ void main() {
     await tester.tap(find.text('Got it!'));
     await _pumpUi(tester);
     expect(find.byKey(const Key('power_rules_list')), findsNothing);
-  });
-
-  testWidgets('Send Feedback opens the configured external contact',
-      (tester) async {
-    const channel = MethodChannel('com.local.ludo_global/privacy');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    MethodCall? received;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      received = call;
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-    await tester.pumpWidget(const LudoGlobalApp());
-    await tester.pump(const Duration(milliseconds: 1800));
-    await _pumpUi(tester);
-
-    final feedback = find.byKey(const Key('send_feedback_button'));
-    await tester.ensureVisible(feedback);
-    await tester.tap(feedback);
-    await tester.pump();
-    expect(received?.method, 'openFeedback');
-    expect(received?.arguments, isA<Map>());
   });
 
   testWidgets('Normal mode opens match type directly', (
