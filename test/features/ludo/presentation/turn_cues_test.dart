@@ -41,8 +41,6 @@ void main() {
       return tester.widget<PlayerDiceSlot>(find.byType(PlayerDiceSlot));
     }
 
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     expect((await showTurn(0, GamePhase.waitingForRoll)).showRollCue, isTrue);
     final computer = await showTurn(1, GamePhase.waitingForRoll);
     expect(computer.showRollCue, isTrue);
