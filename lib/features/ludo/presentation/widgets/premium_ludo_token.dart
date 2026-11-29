@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -6,6 +7,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../core/assets/game_asset_paths.dart';
 import '../../domain/entities/player_color.dart';
 import '../style/ludo_reference_visuals.dart';
+
+import 'turn_glow.dart';
 
 class PremiumLudoToken extends StatefulWidget {
   const PremiumLudoToken({
@@ -38,18 +41,12 @@ class PremiumLudoToken extends StatefulWidget {
 }
 
 class _PremiumLudoTokenState extends State<PremiumLudoToken>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   static const double _pawnHeightScale = 1.10;
 
   late final AnimationController _motionController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 155),
-  );
-
-  late final AnimationController _glowController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1900),
-    value: 0.5,
   );
 
   @override
@@ -58,25 +55,11 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
     _syncMotion();
   }
 
-  bool _reduceMotion = false;
-
   bool get _showBeam => widget.highlighted || widget.moving;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
-    _syncAttentionGlow();
-  }
 
   @override
   void didUpdateWidget(covariant PremiumLudoToken oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    if (widget.highlighted != oldWidget.highlighted ||
-        widget.moving != oldWidget.moving) {
-      _syncAttentionGlow();
-    }
 
     final bool movedOneStep =
         widget.moving && oldWidget.movementStep != widget.movementStep;
@@ -92,18 +75,6 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
         oldWidget.captured != widget.captured ||
         oldWidget.returning != widget.returning) {
       _syncMotion();
-    }
-  }
-
-  void _syncAttentionGlow() {
-    if (_showBeam && !_reduceMotion) {
-      if (!_glowController.isAnimating) {
-        _glowController.repeat();
-      }
-    } else {
-      _glowController
-        ..stop()
-        ..value = 0.5;
     }
   }
 
@@ -134,23 +105,9 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
       ..reset();
   }
 
-  Shader _beamShader(Rect bounds) {
-    final double x = -0.75 + 1.5 * _glowController.value;
-    return LinearGradient(
-      begin: Alignment(x - 0.55, -0.18),
-      end: Alignment(x + 0.55, 0.18),
-      colors: const <Color>[
-        Color(0x0AFFFFFF),
-        Color(0x78FFFFFF),
-        Color(0x0AFFFFFF),
-      ],
-    ).createShader(bounds);
-  }
-
   @override
   void dispose() {
     _motionController.dispose();
-    _glowController.dispose();
     super.dispose();
   }
 
@@ -175,12 +132,7 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
             curve: Curves.easeOutBack,
             alignment: Alignment.bottomCenter,
             child: AnimatedBuilder(
-              animation: Listenable.merge(
-                <Listenable>[
-                  _motionController,
-                  _glowController,
-                ],
-              ),
+              animation: _motionController,
               child: SvgPicture.asset(
                 GameAssetPaths.pawnFor(displayColor),
                 fit: BoxFit.contain,
@@ -246,24 +198,6 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                           ),
                         ),
 
-                      if (_showBeam)
-                        Positioned(
-                          left: widget.size * 0.18,
-                          right: widget.size * 0.18,
-                          bottom: widget.size * 0.08,
-                          height: widget.size * 0.94,
-                          child: const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: RadialGradient(
-                                colors: <Color>[
-                                  Color(0x55FFFFFF),
-                                  Color(0x00FFFFFF),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-
                       // Ground shadow.
                       Positioned(
                         bottom: widget.size * 0.025,
@@ -300,11 +234,35 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                           child: SizedBox(
                             width: widget.size * 1.92,
                             height: widget.size * 1.30,
-                            child: _showBeam
-                                ? ShaderMask(
-                                    shaderCallback: _beamShader,
-                                    blendMode: BlendMode.srcATop,
-                                    child: pawn,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              clipBehavior: Clip.none,
+                              children: [
+                                if (_showBeam)
+                                  TurnGlow(
+                                    child: ImageFiltered(
+                                      imageFilter: ui.ImageFilter.blur(
+                                        sigmaX: widget.size * 0.055,
+                                        sigmaY: widget.size * 0.055,
+                                      ),
+                                      child: Transform.scale(
+                                        scale: 1.20,
+                                        alignment: const Alignment(0, 0.24),
+                                        child: SvgPicture.asset(
+                                          GameAssetPaths.pawnFor(displayColor),
+                                          fit: BoxFit.contain,
+                                          alignment: Alignment.bottomCenter,
+                                          colorFilter: const ColorFilter.mode(
+                                            Colors.white,
+                                            BlendMode.srcIn,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                pawn!,
+                              ],
+                            ),
                                   )
                                 : pawn,
                           ),
