@@ -6,16 +6,10 @@ import 'package:ludo_global/features/ludo/domain/entities/game_config.dart';
 import 'package:ludo_global/features/matchmaking/presentation/computer_setup_screen.dart';
 
 void main() {
-  testWidgets('Ludo Global splash transitions to premium home', (
+  testWidgets('Ludo Global opens Home on the first frame', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const LudoGlobalApp());
-
-    expect(find.text('LUDO'), findsOneWidget);
-    expect(find.text('GLOBAL'), findsOneWidget);
-
-    await tester.pump(const Duration(milliseconds: 1800));
-    await _pumpUi(tester);
 
     expect(find.text('NORMAL\nLUDO'), findsOneWidget);
     expect(find.text('POWER\nLUDO'), findsOneWidget);
@@ -46,8 +40,6 @@ void main() {
 
   testWidgets('How to Play explains both modes', (tester) async {
     await tester.pumpWidget(const LudoGlobalApp());
-    await tester.pump(const Duration(milliseconds: 1800));
-    await _pumpUi(tester);
 
     final help = find.byKey(const Key('how_to_play_button'));
     await tester.ensureVisible(help);
@@ -78,8 +70,6 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(const LudoGlobalApp());
-    await tester.pump(const Duration(milliseconds: 1800));
-    await _pumpUi(tester);
 
     final feedback = find.byKey(const Key('send_feedback_button'));
     await tester.ensureVisible(feedback);
@@ -93,8 +83,6 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const LudoGlobalApp());
-    await tester.pump(const Duration(milliseconds: 1800));
-    await _pumpUi(tester);
 
     await tester.tap(find.text('Play Now').first);
     await _pumpUi(tester);
@@ -112,8 +100,6 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const LudoGlobalApp());
-    await tester.pump(const Duration(milliseconds: 1800));
-    await _pumpUi(tester);
 
     await tester.tap(find.text('Play Now').first);
     await _pumpUi(tester);
@@ -144,8 +130,6 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const LudoGlobalApp());
-    await tester.pump(const Duration(milliseconds: 1800));
-    await _pumpUi(tester);
 
     final Finder powerPlay = find.text('Play Now').at(1);
     await tester.ensureVisible(powerPlay);
