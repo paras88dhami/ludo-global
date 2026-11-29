@@ -22,6 +22,7 @@ import '../../domain/power/power_ludo_engine.dart';
 import '../../domain/power/power_ludo_state.dart';
 import '../../domain/rules/classic_rules.dart';
 import '../services/game_feedback_service.dart';
+import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
 import '../widgets/game_fx_overlay.dart';
 import '../widgets/gameplay_header.dart';
@@ -45,7 +46,7 @@ class PowerComputerGameScreen extends StatefulWidget {
 }
 
 class _PowerComputerGameScreenState
-    extends State<PowerComputerGameScreen> {
+    extends State<PowerComputerGameScreen> with GameplayNavigation<PowerComputerGameScreen> {
   final PowerLudoEngine _engine = PowerLudoEngine();
   final PowerLudoAiStrategy _ai = PowerLudoAiStrategy();
   final Map<int, int> _visualPathOverrides = <int, int>{};
@@ -99,6 +100,7 @@ class _PowerComputerGameScreenState
   }
 
   void _resetGame() {
+    _autoMoveSequence++;
     _powerState = _engine.createGame(
       config: LudoGameConfig(
         mode: LudoGameMode.power,
@@ -290,11 +292,17 @@ class _PowerComputerGameScreenState
       return;
     }
     _autoMoveSequence++;
-    unawaited(_humanMove(tokenId));
+    unawaited(runGameplayAction(() => _humanMove(tokenId)));
+  }
+
+  @override
+  void resumeGameplay() {
+    _scheduleHumanSingleAutoMove();
+    _startComputerIfNeeded();
   }
 
   void _scheduleHumanSingleAutoMove() {
-    if (!ClassicRules.autoMoveSingleLegalToken ||
+    if (!mounted || gameplayControlsPending || !ClassicRules.autoMoveSingleLegalToken ||
         !_isHumanTurn ||
         _state.phase != GamePhase.selectingToken ||
         _state.movableTokenIds.length != 1 ||
@@ -310,6 +318,7 @@ class _PowerComputerGameScreenState
       () {
         if (!mounted ||
             sequence != _autoMoveSequence ||
+            gameplayControlsPending ||
             !_isHumanTurn ||
             _isBusy ||
             _state.phase != GamePhase.selectingToken ||
@@ -317,7 +326,7 @@ class _PowerComputerGameScreenState
             _state.movableTokenIds.single != tokenId) {
           return;
         }
-        unawaited(_humanMove(tokenId));
+        unawaited(runGameplayAction(() => _humanMove(tokenId)));
       },
     );
   }
@@ -469,10 +478,10 @@ class _PowerComputerGameScreenState
     if (!mounted ||
         _state.isGameOver ||
         _isHumanTurn ||
-        _computerLoopRunning) {
+        _computerLoopRunning || gameplayControlsPending) {
       return;
     }
-    unawaited(_runComputerLoop());
+    unawaited(runGameplayAction(_runComputerLoop));
   }
 
   Future<void> _runComputerLoop() async {
@@ -482,7 +491,8 @@ class _PowerComputerGameScreenState
 
     _computerLoopRunning = true;
 
-    while (mounted && !_state.isGameOver && !_isHumanTurn) {
+    while (mounted && !_state.isGameOver && !_isHumanTurn &&
+        !gameplayControlsPending) {
       final String computerName = _state.currentPlayer.name;
 
       if (_state.phase == GamePhase.waitingForRoll) {
@@ -498,7 +508,8 @@ class _PowerComputerGameScreenState
           ),
         );
 
-        if (!mounted || _isHumanTurn || _state.isGameOver) {
+        if (!mounted || _isHumanTurn || _state.isGameOver ||
+            gameplayControlsPending) {
           break;
         }
 
@@ -579,7 +590,7 @@ class _PowerComputerGameScreenState
       }
 
       if (_state.phase == GamePhase.selectingToken &&
-          !_isHumanTurn) {
+          !_isHumanTurn && !gameplayControlsPending) {
         final int tokenId = _ai.chooseMove(
           state: _powerState,
           difficulty: widget.difficulty,
@@ -601,7 +612,7 @@ class _PowerComputerGameScreenState
 
       if (mounted &&
           !_state.isGameOver &&
-          !_isHumanTurn) {
+          !_isHumanTurn && !gameplayControlsPending) {
         await Future<void>.delayed(
           const Duration(milliseconds: 330),
         );
@@ -826,6 +837,7 @@ class _PowerComputerGameScreenState
   }
 
   Future<void> _showWinner() async {
+    cancelPendingGameplayControl();
     final bool humanWon = _state.winnerPlayerId == 'player_0';
     final String winner = _winnerName(_state);
 
@@ -861,14 +873,14 @@ class _PowerComputerGameScreenState
         }
       }));
     } else if (replay == false) {
-      Navigator.of(context).pop();
+      leaveGameplay();
     }
   }
 
-  Future<void> _confirmQuit() async {
-    if (_isBusy) {
-      return;
-    }
+  Future<void> _confirmQuit() =>
+      requestGameplayControl(_showQuitConfirmation);
+
+  Future<void> _showQuitConfirmation() async {
 
     final bool quit = await showDialog<bool>(
           context: context,
@@ -894,13 +906,15 @@ class _PowerComputerGameScreenState
         false;
 
     if (quit && mounted) {
-      Navigator.of(context).pop();
+      leaveGameplay();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return guardGameplayBack(
+      onBack: _confirmQuit,
+      child: Scaffold(
       body: Stack(
         children: [
           GameBackground(
@@ -925,8 +939,8 @@ class _PowerComputerGameScreenState
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,
-                        diceEnabled: _canHumanRoll,
-                        onRoll: () => unawaited(_humanRoll()),
+                        diceEnabled: _canHumanRoll && !gameplayControlsPending,
+                        onRoll: () => unawaited(runGameplayAction(_humanRoll)),
                         computerPlayerIds: <String>{
                           for (final player in _state.players.skip(1))
                             player.id,
@@ -934,7 +948,7 @@ class _PowerComputerGameScreenState
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds: _isHumanTurn && !_isBusy
+                          movableTokenIds: _isHumanTurn && !_isBusy && !gameplayControlsPending
                               ? _state.movableTokenIds.toSet()
                               : const <int>{},
                           visualPathOverrides: _visualPathOverrides,
@@ -955,10 +969,12 @@ class _PowerComputerGameScreenState
                     const SizedBox(height: 8),
                     PowerActionBar(
                       counts: _humanPowerCounts,
-                      enabledPowers: _enabledHumanPowers,
+                      enabledPowers: gameplayControlsPending
+                          ? const <PowerType>{}
+                          : _enabledHumanPowers,
                       activePowers: _activeHumanPowers,
                       onPowerTap: (type) =>
-                          unawaited(_humanUsePower(type)),
+                          unawaited(runGameplayAction(() => _humanUsePower(type))),
                     ),
                   ],
                 ),
@@ -971,6 +987,7 @@ class _PowerComputerGameScreenState
             label: _fxLabel,
           ),
         ],
+      ),
       ),
     );
   }

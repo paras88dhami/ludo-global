@@ -19,6 +19,7 @@ import '../../domain/entities/ludo_game_state.dart';
 import '../../domain/entities/ludo_player.dart';
 import '../../domain/rules/classic_rules.dart';
 import '../services/game_feedback_service.dart';
+import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
 import '../widgets/game_fx_overlay.dart';
 import '../widgets/gameplay_header.dart';
@@ -39,7 +40,7 @@ class ComputerGameScreen extends StatefulWidget {
   State<ComputerGameScreen> createState() => _ComputerGameScreenState();
 }
 
-class _ComputerGameScreenState extends State<ComputerGameScreen> {
+class _ComputerGameScreenState extends State<ComputerGameScreen> with GameplayNavigation<ComputerGameScreen> {
   final LudoGameEngine _engine = LudoGameEngine();
   final LudoAiStrategy _ai = LudoAiStrategy();
   final Map<int, int> _visualPathOverrides = <int, int>{};
@@ -92,6 +93,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
   }
 
   void _resetGame() {
+    _autoMoveSequence++;
     _state = _engine.createGame(
       config: LudoGameConfig(
         mode: LudoGameMode.normal,
@@ -140,11 +142,17 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
     }
 
     _autoMoveSequence++;
-    unawaited(_humanMove(tokenId));
+    unawaited(runGameplayAction(() => _humanMove(tokenId)));
+  }
+
+  @override
+  void resumeGameplay() {
+    _scheduleHumanSingleAutoMove();
+    _startComputerIfNeeded();
   }
 
   void _scheduleHumanSingleAutoMove() {
-    if (!ClassicRules.autoMoveSingleLegalToken ||
+    if (!mounted || gameplayControlsPending || !ClassicRules.autoMoveSingleLegalToken ||
         !_isHumanTurn ||
         _state.phase != GamePhase.selectingToken ||
         _state.movableTokenIds.length != 1 ||
@@ -160,6 +168,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
       () {
         if (!mounted ||
             sequence != _autoMoveSequence ||
+            gameplayControlsPending ||
             !_isHumanTurn ||
             _isBusy ||
             _state.phase != GamePhase.selectingToken ||
@@ -167,7 +176,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
             _state.movableTokenIds.single != tokenId) {
           return;
         }
-        unawaited(_humanMove(tokenId));
+        unawaited(runGameplayAction(() => _humanMove(tokenId)));
       },
     );
   }
@@ -217,10 +226,10 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
     if (!mounted ||
         _state.isGameOver ||
         _isHumanTurn ||
-        _computerLoopRunning) {
+        _computerLoopRunning || gameplayControlsPending) {
       return;
     }
-    unawaited(_runComputerLoop());
+    unawaited(runGameplayAction(_runComputerLoop));
   }
 
   Future<void> _runComputerLoop() async {
@@ -230,7 +239,8 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
 
     _computerLoopRunning = true;
 
-    while (mounted && !_state.isGameOver && !_isHumanTurn) {
+    while (mounted && !_state.isGameOver && !_isHumanTurn &&
+        !gameplayControlsPending) {
       final String computerName = _state.currentPlayer.name;
 
       if (_state.phase == GamePhase.waitingForRoll) {
@@ -246,7 +256,8 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
           ),
         );
 
-        if (!mounted || _isHumanTurn || _state.isGameOver) {
+        if (!mounted || _isHumanTurn || _state.isGameOver ||
+            gameplayControlsPending) {
           break;
         }
 
@@ -258,7 +269,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
       }
 
       if (_state.phase == GamePhase.selectingToken &&
-          !_isHumanTurn) {
+          !_isHumanTurn && !gameplayControlsPending) {
         final AiMoveDecision decision = _ai.chooseMove(
           state: _state,
           engine: _engine,
@@ -277,7 +288,8 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
           ),
         );
 
-        if (!mounted || _isHumanTurn || _state.isGameOver) {
+        if (!mounted || _isHumanTurn || _state.isGameOver ||
+            gameplayControlsPending) {
           break;
         }
 
@@ -293,7 +305,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
 
       if (mounted &&
           !_state.isGameOver &&
-          !_isHumanTurn) {
+          !_isHumanTurn && !gameplayControlsPending) {
         await Future<void>.delayed(
           const Duration(milliseconds: 320),
         );
@@ -567,6 +579,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
   }
 
   Future<void> _showWinner() async {
+    cancelPendingGameplayControl();
     final String winner = _winnerName(_state);
     final bool humanWon = _state.winnerPlayerId == 'player_0';
 
@@ -600,14 +613,14 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
         }
       }));
     } else if (replay == false) {
-      Navigator.of(context).pop();
+      leaveGameplay();
     }
   }
 
-  Future<void> _confirmQuit() async {
-    if (_isBusy) {
-      return;
-    }
+  Future<void> _confirmQuit() =>
+      requestGameplayControl(_showQuitConfirmation);
+
+  Future<void> _showQuitConfirmation() async {
 
     final bool quit = await showDialog<bool>(
           context: context,
@@ -633,7 +646,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
         false;
 
     if (quit && mounted) {
-      Navigator.of(context).pop();
+      leaveGameplay();
     }
   }
 
@@ -644,7 +657,9 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
         _state.phase == GamePhase.waitingForRoll &&
         !_state.isGameOver;
 
-    return Scaffold(
+    return guardGameplayBack(
+      onBack: _confirmQuit,
+      child: Scaffold(
       body: Stack(
         children: [
           GameBackground(
@@ -668,8 +683,8 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,
-                        diceEnabled: canHumanRoll,
-                        onRoll: () => unawaited(_humanRoll()),
+                        diceEnabled: canHumanRoll && !gameplayControlsPending,
+                        onRoll: () => unawaited(runGameplayAction(_humanRoll)),
                         computerPlayerIds: <String>{
                           for (final player in _state.players.skip(1))
                             player.id,
@@ -677,7 +692,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds: _isHumanTurn && !_isBusy
+                          movableTokenIds: _isHumanTurn && !_isBusy && !gameplayControlsPending
                               ? _state.movableTokenIds.toSet()
                               : const <int>{},
                           visualPathOverrides: _visualPathOverrides,
@@ -699,6 +714,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
             label: _fxLabel,
           ),
         ],
+      ),
       ),
     );
   }
