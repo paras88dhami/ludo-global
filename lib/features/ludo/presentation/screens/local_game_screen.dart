@@ -26,6 +26,7 @@ import '../widgets/gameplay_header.dart';
 import '../widgets/gameplay_menu.dart';
 import '../widgets/ludo_board.dart';
 import '../widgets/match_result_dialog.dart';
+import '../widgets/responsive_gameplay_layout.dart';
 
 class LocalGameScreen extends StatefulWidget {
   const LocalGameScreen({
@@ -550,44 +551,38 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
           GameBackground(
             referencePurple: true,
             child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  children: [
-                    GameplayHeader(
-                      title: widget.mode == LudoGameMode.normal
-                          ? 'NORMAL LUDO'
-                          : 'POWER LUDO',
-                      badge: 'LOCAL',
-                      accentColor: currentColor,
-                      onBack: _confirmQuit,
-                      onMenu: _openGameMenu,
-                    ),
-                    const SizedBox(height: 4),
-                    Expanded(
-                      child: GameBoardStage(
-                        gameState: _state,
-                        diceValue: _isRolling ? _rollTarget : _lastDiceValue,
-                        diceRolling: _isRolling,
-                        moveInProgress: _isMoving,
-                        turnAnnouncement: _message,
-                        diceEnabled: canRoll && !gameplayInputBlocked,
-                        onRoll: () => unawaited(runGameplayAction(_rollDice)),
-                        board: LudoBoard(
-                          gameState: _state,
-                          activePlayerCount: _state.players.length,
-                          movableTokenIds: _isBusy || gameplayInputBlocked
-                              ? const <int>{}
-                              : _state.movableTokenIds.toSet(),
-                          visualPathOverrides: _visualPathOverrides,
-                          movingTokenId: _movingTokenId,
-                          capturedTokenIds: _capturedTokenIds,
-                          returningTokenIds: _returningTokenIds,
-                          onTokenTap: _onTokenTap,
-                        ),
-                      ),
-                    ),
-                  ],
+              child: ResponsiveGameplayLayout(
+                headerBuilder: (landscape) => GameplayHeader(
+                  landscape: landscape,
+                  title: widget.mode == LudoGameMode.normal
+                      ? 'NORMAL LUDO'
+                      : 'POWER LUDO',
+                  badge: 'LOCAL',
+                  accentColor: currentColor,
+                  onBack: _confirmQuit,
+                  onMenu: _openGameMenu,
+                ),
+                stageBuilder: (landscape) => GameBoardStage(
+                  landscape: landscape,
+                  gameState: _state,
+                  diceValue: _isRolling ? _rollTarget : _lastDiceValue,
+                  diceRolling: _isRolling,
+                  moveInProgress: _isMoving,
+                  turnAnnouncement: _message,
+                  diceEnabled: canRoll && !gameplayInputBlocked,
+                  onRoll: () => unawaited(runGameplayAction(_rollDice)),
+                  board: LudoBoard(
+                    gameState: _state,
+                    activePlayerCount: _state.players.length,
+                    movableTokenIds: _isBusy || gameplayInputBlocked
+                        ? const <int>{}
+                        : _state.movableTokenIds.toSet(),
+                    visualPathOverrides: _visualPathOverrides,
+                    movingTokenId: _movingTokenId,
+                    capturedTokenIds: _capturedTokenIds,
+                    returningTokenIds: _returningTokenIds,
+                    onTokenTap: _onTokenTap,
+                  ),
                 ),
               ),
             ),

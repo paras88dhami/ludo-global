@@ -28,6 +28,7 @@ import '../widgets/gameplay_menu.dart';
 import '../widgets/ludo_board.dart';
 import '../widgets/match_result_dialog.dart';
 import '../widgets/power_action_bar.dart';
+import '../widgets/responsive_gameplay_layout.dart';
 
 class PowerLocalGameScreen extends StatefulWidget {
   const PowerLocalGameScreen({
@@ -823,61 +824,55 @@ class _PowerLocalGameScreenState
           GameBackground(
             referencePurple: true,
             child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  children: [
-                    GameplayHeader(
-                      title: 'POWER LUDO',
-                      badge: 'LOCAL',
-                      leadingIcon: Icons.bolt_rounded,
-                      accentColor: LudoGlobalColors.gold,
-                      onBack: _confirmQuit,
-                      onMenu: _openGameMenu,
-                    ),
-                    const SizedBox(height: 4),
-                    Expanded(
-                      child: GameBoardStage(
-                        gameState: _state,
-                        diceValue: _isRolling ? _rollTarget : _lastDiceValue,
-                        diceRolling: _isRolling,
-                        moveInProgress: _isMoving,
-                        turnAnnouncement: _message,
-                        diceEnabled: _canRoll && !gameplayInputBlocked,
-                        onRoll: () => unawaited(runGameplayAction(_rollDice)),
-                        board: LudoBoard(
-                          gameState: _state,
-                          activePlayerCount: _state.players.length,
-                          movableTokenIds: _isBusy || gameplayInputBlocked
-                              ? const <int>{}
-                              : _state.movableTokenIds.toSet(),
-                          visualPathOverrides: _visualPathOverrides,
-                          movingTokenId: _movingTokenId,
-                          capturedTokenIds: _capturedTokenIds,
-                          returningTokenIds: _returningTokenIds,
-                          shieldedTokenIds:
-                              _powerState.shields.keys.toSet(),
-                          collectedPower: _collectedPower,
-                          powerPickupPositions: <int, PowerType>{
-                            for (final entry
-                                in _powerState.pickups.entries)
-                              entry.key: entry.value.type,
-                          },
-                          onTokenTap: _onTokenTap,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    PowerActionBar(
-                      counts: _powerCounts,
-                      enabledPowers: gameplayInputBlocked
-                          ? const <PowerType>{}
-                          : _enabledPowers,
-                      activePowers: _activePowers,
-                      onPowerTap: (type) =>
-                          unawaited(runGameplayAction(() => _onPowerTap(type))),
-                    ),
-                  ],
+              child: ResponsiveGameplayLayout(
+                headerBuilder: (landscape) => GameplayHeader(
+                  landscape: landscape,
+                  title: 'POWER LUDO',
+                  badge: 'LOCAL',
+                  leadingIcon: Icons.bolt_rounded,
+                  accentColor: LudoGlobalColors.gold,
+                  onBack: _confirmQuit,
+                  onMenu: _openGameMenu,
+                ),
+                stageBuilder: (landscape) => GameBoardStage(
+                  landscape: landscape,
+                  gameState: _state,
+                  diceValue: _isRolling ? _rollTarget : _lastDiceValue,
+                  diceRolling: _isRolling,
+                  moveInProgress: _isMoving,
+                  turnAnnouncement: _message,
+                  diceEnabled: _canRoll && !gameplayInputBlocked,
+                  onRoll: () => unawaited(runGameplayAction(_rollDice)),
+                  board: LudoBoard(
+                    gameState: _state,
+                    activePlayerCount: _state.players.length,
+                    movableTokenIds: _isBusy || gameplayInputBlocked
+                        ? const <int>{}
+                        : _state.movableTokenIds.toSet(),
+                    visualPathOverrides: _visualPathOverrides,
+                    movingTokenId: _movingTokenId,
+                    capturedTokenIds: _capturedTokenIds,
+                    returningTokenIds: _returningTokenIds,
+                    shieldedTokenIds:
+                        _powerState.shields.keys.toSet(),
+                    collectedPower: _collectedPower,
+                    powerPickupPositions: <int, PowerType>{
+                      for (final entry
+                          in _powerState.pickups.entries)
+                        entry.key: entry.value.type,
+                    },
+                    onTokenTap: _onTokenTap,
+                  ),
+                ),
+                powerBarBuilder: (landscape) => PowerActionBar(
+                  landscape: landscape,
+                  counts: _powerCounts,
+                  enabledPowers: gameplayInputBlocked
+                      ? const <PowerType>{}
+                      : _enabledPowers,
+                  activePowers: _activePowers,
+                  onPowerTap: (type) =>
+                      unawaited(runGameplayAction(() => _onPowerTap(type))),
                 ),
               ),
             ),

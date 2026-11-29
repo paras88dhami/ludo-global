@@ -19,6 +19,7 @@ class GameBoardStage extends StatelessWidget {
     required this.turnAnnouncement,
     required this.onRoll,
     this.computerPlayerIds = const <String>{},
+    this.landscape = false,
     super.key,
   });
 
@@ -31,6 +32,7 @@ class GameBoardStage extends StatelessWidget {
   final String turnAnnouncement;
   final VoidCallback onRoll;
   final Set<String> computerPlayerIds;
+  final bool landscape;
 
   @override
   Widget build(BuildContext context) {
@@ -39,10 +41,15 @@ class GameBoardStage extends StatelessWidget {
         final double width = constraints.maxWidth;
         final double height = constraints.maxHeight;
 
-        final double boardSize = ResponsiveLayout.boardSize(
-          width: width,
-          height: height,
-        );
+        final double boardSize;
+        if (landscape) {
+          boardSize = ResponsiveLayout.landscapeBoardSize(
+            width: width,
+            height: height,
+          );
+        } else {
+          boardSize = ResponsiveLayout.boardSize(width: width, height: height);
+        }
         if (boardSize <= 0) {
           return const SizedBox.shrink();
         }
@@ -110,6 +117,8 @@ class GameBoardStage extends StatelessWidget {
                 boardLeft: boardLeft,
                 boardTop: boardTop,
                 boardSize: boardSize,
+                stageWidth: width,
+                stageHeight: height,
                 avatarSize: avatarSize,
                 diceSize: diceSize,
                 edgeInset: edgeInset,
@@ -127,6 +136,8 @@ class GameBoardStage extends StatelessWidget {
     required double boardLeft,
     required double boardTop,
     required double boardSize,
+    required double stageWidth,
+    required double stageHeight,
     required double avatarSize,
     required double diceSize,
     required double edgeInset,
@@ -141,14 +152,33 @@ class GameBoardStage extends StatelessWidget {
     final bool top = color == PlayerColor.yellow || color == PlayerColor.blue;
 
     final double cell = boardSize / 15;
-    final double avatarX = alignRight
-        ? boardLeft + boardSize - edgeInset - avatarSize
-        : boardLeft + edgeInset;
-    final double avatarY = top
-        ? boardTop - avatarSize - cell * 0.28
-        : boardTop + boardSize + cell * 0.22;
-
     final double diceWidth = diceSize * 1.20;
+    final double avatarX;
+    final double avatarY;
+    if (landscape) {
+      // The side rails have room for the avatar and die without stealing
+      // vertical space from the square board.
+      final double rowWidth = avatarSize + hudGap + diceWidth;
+      final double rowInset = (boardLeft - rowWidth) / 2;
+      avatarX = alignRight
+          ? stageWidth - rowInset - avatarSize
+          : rowInset;
+      final double rowTop;
+      if (top) {
+        rowTop = cell * 0.85;
+      } else {
+        rowTop = stageHeight - diceSize - cell * 0.85;
+      }
+      avatarY = rowTop + (diceSize - avatarSize) / 2;
+    } else {
+      avatarX = alignRight
+          ? boardLeft + boardSize - edgeInset - avatarSize
+          : boardLeft + edgeInset;
+      avatarY = top
+          ? boardTop - avatarSize - cell * 0.28
+          : boardTop + boardSize + cell * 0.22;
+    }
+
     final double diceX = alignRight
         ? avatarX - diceWidth - hudGap
         : avatarX + avatarSize + hudGap;

@@ -31,6 +31,7 @@ import '../widgets/gameplay_menu.dart';
 import '../widgets/ludo_board.dart';
 import '../widgets/match_result_dialog.dart';
 import '../widgets/power_action_bar.dart';
+import '../widgets/responsive_gameplay_layout.dart';
 
 class PowerComputerGameScreen extends StatefulWidget {
   const PowerComputerGameScreen({
@@ -954,65 +955,59 @@ class _PowerComputerGameScreenState
           GameBackground(
             referencePurple: true,
             child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  children: [
-                    GameplayHeader(
-                      title: 'POWER VS AI',
-                      badge: widget.difficulty.label.toUpperCase(),
-                      leadingIcon: Icons.bolt_rounded,
-                      accentColor: LudoGlobalColors.gold,
-                      onBack: _confirmQuit,
-                      onMenu: _openGameMenu,
-                    ),
-                    const SizedBox(height: 4),
-                    Expanded(
-                      child: GameBoardStage(
-                        gameState: _state,
-                        diceValue: _isRolling ? _rollTarget : _lastDiceValue,
-                        diceRolling: _isRolling,
-                        moveInProgress: _isMoving,
-                        turnAnnouncement: _message,
-                        diceEnabled: _canHumanRoll && !gameplayInputBlocked,
-                        onRoll: () => unawaited(runGameplayAction(_humanRoll)),
-                        computerPlayerIds: <String>{
-                          for (final player in _state.players.skip(1))
-                            player.id,
-                        },
-                        board: LudoBoard(
-                          gameState: _state,
-                          activePlayerCount: _state.players.length,
-                          movableTokenIds: _isHumanTurn && !_isBusy && !gameplayInputBlocked
-                              ? _state.movableTokenIds.toSet()
-                              : const <int>{},
-                          visualPathOverrides: _visualPathOverrides,
-                          movingTokenId: _movingTokenId,
-                          capturedTokenIds: _capturedTokenIds,
-                          returningTokenIds: _returningTokenIds,
-                          shieldedTokenIds:
-                              _powerState.shields.keys.toSet(),
-                          collectedPower: _collectedPower,
-                          powerPickupPositions: <int, PowerType>{
-                            for (final entry
-                                in _powerState.pickups.entries)
-                              entry.key: entry.value.type,
-                          },
-                          onTokenTap: _onHumanTokenTap,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    PowerActionBar(
-                      counts: _humanPowerCounts,
-                      enabledPowers: gameplayInputBlocked
-                          ? const <PowerType>{}
-                          : _enabledHumanPowers,
-                      activePowers: _activeHumanPowers,
-                      onPowerTap: (type) =>
-                          unawaited(runGameplayAction(() => _humanUsePower(type))),
-                    ),
-                  ],
+              child: ResponsiveGameplayLayout(
+                headerBuilder: (landscape) => GameplayHeader(
+                  landscape: landscape,
+                  title: 'POWER VS AI',
+                  badge: widget.difficulty.label.toUpperCase(),
+                  leadingIcon: Icons.bolt_rounded,
+                  accentColor: LudoGlobalColors.gold,
+                  onBack: _confirmQuit,
+                  onMenu: _openGameMenu,
+                ),
+                stageBuilder: (landscape) => GameBoardStage(
+                  landscape: landscape,
+                  gameState: _state,
+                  diceValue: _isRolling ? _rollTarget : _lastDiceValue,
+                  diceRolling: _isRolling,
+                  moveInProgress: _isMoving,
+                  turnAnnouncement: _message,
+                  diceEnabled: _canHumanRoll && !gameplayInputBlocked,
+                  onRoll: () => unawaited(runGameplayAction(_humanRoll)),
+                  computerPlayerIds: <String>{
+                    for (final player in _state.players.skip(1))
+                      player.id,
+                  },
+                  board: LudoBoard(
+                    gameState: _state,
+                    activePlayerCount: _state.players.length,
+                    movableTokenIds: _isHumanTurn && !_isBusy && !gameplayInputBlocked
+                        ? _state.movableTokenIds.toSet()
+                        : const <int>{},
+                    visualPathOverrides: _visualPathOverrides,
+                    movingTokenId: _movingTokenId,
+                    capturedTokenIds: _capturedTokenIds,
+                    returningTokenIds: _returningTokenIds,
+                    shieldedTokenIds:
+                        _powerState.shields.keys.toSet(),
+                    collectedPower: _collectedPower,
+                    powerPickupPositions: <int, PowerType>{
+                      for (final entry
+                          in _powerState.pickups.entries)
+                        entry.key: entry.value.type,
+                    },
+                    onTokenTap: _onHumanTokenTap,
+                  ),
+                ),
+                powerBarBuilder: (landscape) => PowerActionBar(
+                  landscape: landscape,
+                  counts: _humanPowerCounts,
+                  enabledPowers: gameplayInputBlocked
+                      ? const <PowerType>{}
+                      : _enabledHumanPowers,
+                  activePowers: _activeHumanPowers,
+                  onPowerTap: (type) =>
+                      unawaited(runGameplayAction(() => _humanUsePower(type))),
                 ),
               ),
             ),
