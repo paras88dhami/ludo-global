@@ -27,6 +27,7 @@ import '../widgets/gameplay_header.dart';
 import '../widgets/gameplay_menu.dart';
 import '../widgets/ludo_board.dart';
 import '../widgets/match_result_dialog.dart';
+import '../widgets/responsive_gameplay_layout.dart';
 
 class ComputerGameScreen extends StatefulWidget {
   const ComputerGameScreen({
@@ -690,46 +691,40 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> with GameplayNa
           GameBackground(
             referencePurple: true,
             child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  children: [
-                    GameplayHeader(
-                      title: 'VS COMPUTER',
-                      badge: widget.difficulty.label.toUpperCase(),
-                      accentColor: LudoGlobalColors.gold,
-                      onBack: _confirmQuit,
-                      onMenu: _openGameMenu,
-                    ),
-                    const SizedBox(height: 4),
-                    Expanded(
-                      child: GameBoardStage(
-                        gameState: _state,
-                        diceValue: _isRolling ? _rollTarget : _lastDiceValue,
-                        diceRolling: _isRolling,
-                        moveInProgress: _isMoving,
-                        turnAnnouncement: _message,
-                        diceEnabled: canHumanRoll && !gameplayInputBlocked,
-                        onRoll: () => unawaited(runGameplayAction(_humanRoll)),
-                        computerPlayerIds: <String>{
-                          for (final player in _state.players.skip(1))
-                            player.id,
-                        },
-                        board: LudoBoard(
-                          gameState: _state,
-                          activePlayerCount: _state.players.length,
-                          movableTokenIds: _isHumanTurn && !_isBusy && !gameplayInputBlocked
-                              ? _state.movableTokenIds.toSet()
-                              : const <int>{},
-                          visualPathOverrides: _visualPathOverrides,
-                          movingTokenId: _movingTokenId,
-                          capturedTokenIds: _capturedTokenIds,
-                          returningTokenIds: _returningTokenIds,
-                          onTokenTap: _onHumanTokenTap,
-                        ),
-                      ),
-                    ),
-                  ],
+              child: ResponsiveGameplayLayout(
+                headerBuilder: (landscape) => GameplayHeader(
+                  landscape: landscape,
+                  title: 'VS COMPUTER',
+                  badge: widget.difficulty.label.toUpperCase(),
+                  accentColor: LudoGlobalColors.gold,
+                  onBack: _confirmQuit,
+                  onMenu: _openGameMenu,
+                ),
+                stageBuilder: (landscape) => GameBoardStage(
+                  landscape: landscape,
+                  gameState: _state,
+                  diceValue: _isRolling ? _rollTarget : _lastDiceValue,
+                  diceRolling: _isRolling,
+                  moveInProgress: _isMoving,
+                  turnAnnouncement: _message,
+                  diceEnabled: canHumanRoll && !gameplayInputBlocked,
+                  onRoll: () => unawaited(runGameplayAction(_humanRoll)),
+                  computerPlayerIds: <String>{
+                    for (final player in _state.players.skip(1))
+                      player.id,
+                  },
+                  board: LudoBoard(
+                    gameState: _state,
+                    activePlayerCount: _state.players.length,
+                    movableTokenIds: _isHumanTurn && !_isBusy && !gameplayInputBlocked
+                        ? _state.movableTokenIds.toSet()
+                        : const <int>{},
+                    visualPathOverrides: _visualPathOverrides,
+                    movingTokenId: _movingTokenId,
+                    capturedTokenIds: _capturedTokenIds,
+                    returningTokenIds: _returningTokenIds,
+                    onTokenTap: _onHumanTokenTap,
+                  ),
                 ),
               ),
             ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/ludo_global_tokens.dart';
@@ -12,6 +14,7 @@ class PowerActionBar extends StatelessWidget {
     required this.enabledPowers,
     required this.activePowers,
     required this.onPowerTap,
+    this.landscape = false,
     super.key,
   });
 
@@ -19,6 +22,7 @@ class PowerActionBar extends StatelessWidget {
   final Set<PowerType> enabledPowers;
   final Set<PowerType> activePowers;
   final ValueChanged<PowerType> onPowerTap;
+  final bool landscape;
 
   @override
   Widget build(BuildContext context) {
@@ -55,19 +59,39 @@ class PowerActionBar extends StatelessWidget {
               letterSpacing: 0.6,
             ),
           );
+          if (landscape) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                heading,
+                const SizedBox(height: 6),
+                for (int i = 0; i < PowerRules.heldPowerTypes.length; i += 2) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  Row(
+                    children: <Widget>[
+                      for (int j = i;
+                          j < math.min(i + 2, PowerRules.heldPowerTypes.length);
+                          j++) ...[
+                        if (j > i) const SizedBox(width: 4),
+                        Expanded(
+                          child: _powerButton(
+                            PowerRules.heldPowerTypes.elementAt(j),
+                            compact: true,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
+            );
+          }
           final buttons = <Widget>[
             for (final PowerType type in PowerRules.heldPowerTypes) ...[
               if (type != PowerRules.heldPowerTypes.first)
                 const SizedBox(width: 6),
               Expanded(
-                child: _CompactPowerButton(
-                  type: type,
-                  count: counts[type] ?? 0,
-                  enabled: enabledPowers.contains(type),
-                  active: activePowers.contains(type),
-                  onTap: () => onPowerTap(type),
-                  compact: compact,
-                ),
+                child: _powerButton(type, compact: compact),
               ),
             ],
           ];
@@ -89,6 +113,17 @@ class PowerActionBar extends StatelessWidget {
       ),
     );
   }
+  Widget _powerButton(PowerType type, {required bool compact}) {
+    return _CompactPowerButton(
+      type: type,
+      count: counts[type] ?? 0,
+      enabled: enabledPowers.contains(type),
+      active: activePowers.contains(type),
+      onTap: () => onPowerTap(type),
+      compact: compact,
+      landscape: landscape,
+    );
+  }
 }
 
 class _CompactPowerButton extends StatelessWidget {
@@ -99,6 +134,7 @@ class _CompactPowerButton extends StatelessWidget {
     required this.active,
     required this.onTap,
     required this.compact,
+    required this.landscape,
   });
 
   final PowerType type;
@@ -107,6 +143,7 @@ class _CompactPowerButton extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
   final bool compact;
+  final bool landscape;
 
   Color get _color => switch (type) {
         PowerType.doubleDistance => LudoGlobalColors.red,
@@ -162,6 +199,8 @@ class _CompactPowerButton extends StatelessWidget {
     final label = Text(
       active ? 'ACTIVE' : _label,
       textAlign: TextAlign.center,
+      maxLines: landscape ? 1 : null,
+      overflow: landscape ? TextOverflow.ellipsis : null,
       style: TextStyle(
         color: active ? _color : Colors.white,
         fontSize: 11,
