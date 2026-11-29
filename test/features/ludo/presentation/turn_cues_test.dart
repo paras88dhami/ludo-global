@@ -117,12 +117,12 @@ void main() {
     await showPawn(highlighted: true);
     expect(selectionScale(), 1.0);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 540));
+    await tester.pump(const Duration(milliseconds: 320));
     expect(selectionScale(), closeTo(1.08, 0.001));
-    await tester.pump(const Duration(milliseconds: 540));
+    await tester.pump(const Duration(milliseconds: 320));
     expect(selectionScale(), closeTo(1.0, 0.001));
 
-    await tester.pump(const Duration(milliseconds: 270));
+    await tester.pump(const Duration(milliseconds: 160));
     await showPawn(highlighted: true, moving: true);
     expect(selectionScale(), 1.0);
 

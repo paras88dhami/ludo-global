@@ -5,8 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'ad_ids.dart';
 import 'ad_free_match_credits.dart';
+import 'ad_ids.dart';
 import 'full_screen_ad_session.dart';
 
 enum RewardedAdOutcome {
@@ -349,14 +349,14 @@ class AdService extends ChangeNotifier {
               ? RewardedAdOutcome.earned
               : RewardedAdOutcome.dismissedWithoutReward);
         },
-        onAdFailedToShowFullScreenContent: (_, _) {
+        onAdFailedToShowFullScreenContent: (_, __) {
           complete(RewardedAdOutcome.unavailable);
         },
       );
 
       Future<void> launch() async {
         try {
-          await ad.show(onUserEarnedReward: (_, _) {
+          await ad.show(onUserEarnedReward: (_, __) {
             if (rewardEarned || session.isTerminal) {
               return;
             }
@@ -438,7 +438,7 @@ class AdService extends ChangeNotifier {
       ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
         onAdShowedFullScreenContent: (_) => session.markShown(),
         onAdDismissedFullScreenContent: (_) => complete(),
-        onAdFailedToShowFullScreenContent: (_, _) => complete(),
+        onAdFailedToShowFullScreenContent: (_, __) => complete(),
       );
 
       Future<void> launch() async {

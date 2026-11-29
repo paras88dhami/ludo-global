@@ -94,6 +94,7 @@ class _PowerLocalGameScreenState
   }
 
   void _resetGame() {
+    cancelGameplayAutoMove();
     _autoMoveSequence++;
     _powerState = _engine.createGame(
       config: LudoGameConfig(
@@ -131,7 +132,7 @@ class _PowerLocalGameScreenState
     });
 
     unawaited(_feedback.diceRoll());
-    await Future<void>.delayed(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(const Duration(milliseconds: 650));
 
     if (!mounted) {
       return;
@@ -158,7 +159,6 @@ class _PowerLocalGameScreenState
       );
     }
 
-    _scheduleSingleLegalAutoMove();
   }
 
   Future<void> _useDiceControl() async {
@@ -238,7 +238,7 @@ class _PowerLocalGameScreenState
 
     unawaited(_feedback.diceControl());
     unawaited(_feedback.diceRoll());
-    await Future<void>.delayed(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(const Duration(milliseconds: 650));
 
     if (!mounted) {
       return;
@@ -252,7 +252,6 @@ class _PowerLocalGameScreenState
       updateDice: true,
       fallbackMessage: 'Dice Control selected $value.',
     );
-    _scheduleSingleLegalAutoMove();
   }
 
   void _useDoubleDistance() {
@@ -314,7 +313,8 @@ class _PowerLocalGameScreenState
   }
 
   void _onTokenTap(int tokenId) {
-    if (_isBusy ||
+    if (gameplayInputBlocked ||
+        _isBusy ||
         _state.phase != GamePhase.selectingToken) {
       return;
     }
@@ -329,7 +329,7 @@ class _PowerLocalGameScreenState
   }
 
   void _scheduleSingleLegalAutoMove() {
-    if (!mounted || gameplayControlsPending || !ClassicRules.autoMoveSingleLegalToken ||
+    if (!mounted || gameplayInputBlocked || !ClassicRules.autoMoveSingleLegalToken ||
         _state.phase != GamePhase.selectingToken ||
         _state.movableTokenIds.length != 1 ||
         _isBusy) {
@@ -339,12 +339,12 @@ class _PowerLocalGameScreenState
     final int tokenId = _state.movableTokenIds.single;
     final int sequence = ++_autoMoveSequence;
 
-    Future<void>.delayed(
+    scheduleGameplayAutoMove(
       ClassicRules.singleLegalTokenAutoMoveDelay,
       () {
         if (!mounted ||
             sequence != _autoMoveSequence ||
-            gameplayControlsPending ||
+            gameplayInputBlocked ||
             _isBusy ||
             _state.phase != GamePhase.selectingToken ||
             _state.movableTokenIds.length != 1 ||
@@ -413,7 +413,7 @@ class _PowerLocalGameScreenState
       } else {
         unawaited(_feedback.tokenStep());
       }
-      await Future<void>.delayed(const Duration(milliseconds: 155));
+      await waitForGameplayDelay(const Duration(milliseconds: 155));
     }
 
     if (!mounted) {
@@ -447,7 +447,7 @@ class _PowerLocalGameScreenState
         _message = _messageForResult(result);
       });
 
-      await Future<void>.delayed(
+      await waitForGameplayDelay(
         const Duration(milliseconds: 540),
       );
 
@@ -687,7 +687,7 @@ class _PowerLocalGameScreenState
       _fxLabel = label;
     });
 
-    await Future<void>.delayed(Duration(milliseconds: durationMs));
+    await waitForGameplayDelay(Duration(milliseconds: durationMs));
 
     if (!mounted) {
       return;
@@ -732,7 +732,7 @@ class _PowerLocalGameScreenState
       return;
     }
     if (replay == true) {
-      setState(_resetGame);
+      restartAfterGameplayAction(() => setState(_resetGame));
     } else if (replay == false) {
       leaveGameplay();
     }
@@ -830,12 +830,12 @@ class _PowerLocalGameScreenState
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,
-                        diceEnabled: _canRoll && !gameplayControlsPending,
+                        diceEnabled: _canRoll && !gameplayInputBlocked,
                         onRoll: () => unawaited(runGameplayAction(_rollDice)),
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds: _isBusy || gameplayControlsPending
+                          movableTokenIds: _isBusy || gameplayInputBlocked
                               ? const <int>{}
                               : _state.movableTokenIds.toSet(),
                           visualPathOverrides: _visualPathOverrides,
@@ -856,7 +856,7 @@ class _PowerLocalGameScreenState
                     const SizedBox(height: 8),
                     PowerActionBar(
                       counts: _powerCounts,
-                      enabledPowers: gameplayControlsPending
+                      enabledPowers: gameplayInputBlocked
                           ? const <PowerType>{}
                           : _enabledPowers,
                       activePowers: _activePowers,

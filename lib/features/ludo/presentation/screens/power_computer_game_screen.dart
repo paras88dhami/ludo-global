@@ -101,6 +101,7 @@ class _PowerComputerGameScreenState
   }
 
   void _resetGame() {
+    cancelGameplayAutoMove();
     _autoMoveSequence++;
     _powerState = _engine.createGame(
       config: LudoGameConfig(
@@ -181,7 +182,6 @@ class _PowerComputerGameScreenState
       return;
     }
     await _rollNormally(isComputer: false);
-    _startComputerIfNeeded();
   }
 
   Future<void> _rollNormally({
@@ -199,7 +199,7 @@ class _PowerComputerGameScreenState
     });
 
     unawaited(_feedback.diceRoll());
-    await Future<void>.delayed(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(const Duration(milliseconds: 650));
     if (!mounted) {
       return;
     }
@@ -222,9 +222,6 @@ class _PowerComputerGameScreenState
       );
     }
 
-    if (!isComputer) {
-      _scheduleHumanSingleAutoMove();
-    }
   }
 
   void _applyRollResult(
@@ -287,7 +284,8 @@ class _PowerComputerGameScreenState
   }
 
   void _onHumanTokenTap(int tokenId) {
-    if (!_isHumanTurn ||
+    if (gameplayInputBlocked ||
+        !_isHumanTurn ||
         _isBusy ||
         _state.phase != GamePhase.selectingToken) {
       return;
@@ -303,7 +301,7 @@ class _PowerComputerGameScreenState
   }
 
   void _scheduleHumanSingleAutoMove() {
-    if (!mounted || gameplayControlsPending || !ClassicRules.autoMoveSingleLegalToken ||
+    if (!mounted || gameplayInputBlocked || !ClassicRules.autoMoveSingleLegalToken ||
         !_isHumanTurn ||
         _state.phase != GamePhase.selectingToken ||
         _state.movableTokenIds.length != 1 ||
@@ -314,12 +312,12 @@ class _PowerComputerGameScreenState
     final int tokenId = _state.movableTokenIds.single;
     final int sequence = ++_autoMoveSequence;
 
-    Future<void>.delayed(
+    scheduleGameplayAutoMove(
       ClassicRules.singleLegalTokenAutoMoveDelay,
       () {
         if (!mounted ||
             sequence != _autoMoveSequence ||
-            gameplayControlsPending ||
+            gameplayInputBlocked ||
             !_isHumanTurn ||
             _isBusy ||
             _state.phase != GamePhase.selectingToken ||
@@ -341,7 +339,6 @@ class _PowerComputerGameScreenState
         tokenId: tokenId,
         computerReason: null,
       );
-      _startComputerIfNeeded();
     } on StateError catch (error) {
       _showRuleMessage(error.message);
     }
@@ -455,7 +452,7 @@ class _PowerComputerGameScreenState
     });
     unawaited(_feedback.diceControl());
     unawaited(_feedback.diceRoll());
-    await Future<void>.delayed(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(const Duration(milliseconds: 650));
 
     if (!mounted) {
       return;
@@ -469,8 +466,6 @@ class _PowerComputerGameScreenState
         isComputer: false,
         prefix: 'Dice Control selected $value.',
       );
-      _scheduleHumanSingleAutoMove();
-      _startComputerIfNeeded();
     } on StateError catch (error) {
       setState(() => _isRolling = false);
       _showRuleMessage(error.message);
@@ -503,7 +498,7 @@ class _PowerComputerGameScreenState
           _message = '$computerName is planning a Power move...';
         });
 
-        await Future<void>.delayed(
+        await waitForGameplayDelay(
           Duration(
             milliseconds: widget.difficulty == AiDifficulty.hard
                 ? 600
@@ -532,7 +527,7 @@ class _PowerComputerGameScreenState
               _message = '$computerName armed Double Distance.';
             });
             unawaited(_feedback.doubleDistance());
-            await Future<void>.delayed(
+            await waitForGameplayDelay(
               const Duration(milliseconds: 330),
             );
             if (!mounted || _isHumanTurn) {
@@ -548,7 +543,7 @@ class _PowerComputerGameScreenState
               _message = '$computerName shielded all track pawns.';
             });
             unawaited(_feedback.shield());
-            await Future<void>.delayed(
+            await waitForGameplayDelay(
               const Duration(milliseconds: 330),
             );
             if (!mounted || _isHumanTurn) {
@@ -566,7 +561,7 @@ class _PowerComputerGameScreenState
             });
             unawaited(_feedback.diceControl());
             unawaited(_feedback.diceRoll());
-            await Future<void>.delayed(
+            await waitForGameplayDelay(
               const Duration(milliseconds: 650),
             );
             if (!mounted) {
@@ -616,7 +611,7 @@ class _PowerComputerGameScreenState
       if (mounted &&
           !_state.isGameOver &&
           !_isHumanTurn && !gameplayControlsPending) {
-        await Future<void>.delayed(
+        await waitForGameplayDelay(
           const Duration(milliseconds: 330),
         );
       }
@@ -677,7 +672,7 @@ class _PowerComputerGameScreenState
       } else {
         unawaited(_feedback.tokenStep());
       }
-      await Future<void>.delayed(const Duration(milliseconds: 155));
+      await waitForGameplayDelay(const Duration(milliseconds: 155));
     }
 
     if (!mounted) {
@@ -723,7 +718,7 @@ class _PowerComputerGameScreenState
       }
       });
 
-      await Future<void>.delayed(
+      await waitForGameplayDelay(
         const Duration(milliseconds: 540),
       );
 
@@ -819,7 +814,7 @@ class _PowerComputerGameScreenState
       _fxSequence++;
     });
 
-    await Future<void>.delayed(Duration(milliseconds: durationMs));
+    await waitForGameplayDelay(Duration(milliseconds: durationMs));
 
     if (mounted) {
       setState(() {
@@ -869,12 +864,7 @@ class _PowerComputerGameScreenState
       return;
     }
     if (replay == true) {
-      // Let the completed match's AI loop exit before starting another.
-      unawaited(Future<void>.delayed(Duration.zero, () {
-        if (mounted) {
-          setState(_resetGame);
-        }
-      }));
+      restartAfterGameplayAction(() => setState(_resetGame));
     } else if (replay == false) {
       leaveGameplay();
     }
@@ -970,7 +960,7 @@ class _PowerComputerGameScreenState
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,
-                        diceEnabled: _canHumanRoll && !gameplayControlsPending,
+                        diceEnabled: _canHumanRoll && !gameplayInputBlocked,
                         onRoll: () => unawaited(runGameplayAction(_humanRoll)),
                         computerPlayerIds: <String>{
                           for (final player in _state.players.skip(1))
@@ -979,7 +969,7 @@ class _PowerComputerGameScreenState
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds: _isHumanTurn && !_isBusy && !gameplayControlsPending
+                          movableTokenIds: _isHumanTurn && !_isBusy && !gameplayInputBlocked
                               ? _state.movableTokenIds.toSet()
                               : const <int>{},
                           visualPathOverrides: _visualPathOverrides,
@@ -1000,7 +990,7 @@ class _PowerComputerGameScreenState
                     const SizedBox(height: 8),
                     PowerActionBar(
                       counts: _humanPowerCounts,
-                      enabledPowers: gameplayControlsPending
+                      enabledPowers: gameplayInputBlocked
                           ? const <PowerType>{}
                           : _enabledHumanPowers,
                       activePowers: _activeHumanPowers,
