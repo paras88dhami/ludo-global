@@ -239,6 +239,20 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                               clipBehavior: Clip.none,
                               children: [
                                 if (_showBeam)
+                                  Transform.scale(
+                                    scale: 1.25,
+                                    alignment: const Alignment(0, 0.24),
+                                    child: SvgPicture.asset(
+                                      GameAssetPaths.pawnFor(displayColor),
+                                      fit: BoxFit.contain,
+                                      alignment: Alignment.bottomCenter,
+                                      colorFilter: const ColorFilter.mode(
+                                        Color(0xFF5B21B6),
+                                        BlendMode.srcIn,
+                                      ),
+                                    ),
+                                  ),
+                                if (_showBeam)
                                   TurnGlow(
                                     child: ImageFiltered(
                                       imageFilter: ui.ImageFilter.blur(
