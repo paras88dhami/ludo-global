@@ -18,6 +18,8 @@ class DiceCubePainter extends CustomPainter {
   // The cube spans -1 to 1. A radius of 0.28 is 14% of its full width.
   static const double _cornerRadius = 0.28;
   static const double _core = 1 - _cornerRadius;
+  static const double _cameraTilt = -0.28;
+  static const double _cameraDistance = 7;
   static const List<double> _grid = <double>[
     -1, -0.93, -0.86, -0.79, -_core,
     _core, 0.79, 0.86, 0.93, 1,
@@ -53,6 +55,11 @@ class DiceCubePainter extends CustomPainter {
 
   // Object-space geometry is generated once, not on every animation frame.
   static final _Mesh _mesh = _buildMesh();
+  static final Rect _restBounds = _projectedBounds(
+    _mesh.vertices.map((_MeshVertex vertex) {
+      return _projectUnit(vertex.position.rotateX(_cameraTilt));
+    }),
+  );
   static final _Vector _light = const _Vector(-0.40, -0.52, 0.75).unit();
   static final _Vector _halfLight =
       const _Vector(-0.40, -0.52, 1.75).unit();
@@ -91,6 +98,25 @@ class DiceCubePainter extends CustomPainter {
     return _Mesh(vertices: vertices, triangles: triangles);
   }
 
+  static Offset _projectUnit(_Vector point) {
+    final double perspective = _cameraDistance / (_cameraDistance - point.z);
+    return Offset(point.x, point.y) * perspective;
+  }
+
+  static Rect _projectedBounds(Iterable<Offset> points) {
+    double left = double.infinity;
+    double top = double.infinity;
+    double right = double.negativeInfinity;
+    double bottom = double.negativeInfinity;
+    for (final Offset point in points) {
+      left = math.min(left, point.dx);
+      top = math.min(top, point.dy);
+      right = math.max(right, point.dx);
+      bottom = math.max(bottom, point.dy);
+    }
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) {
@@ -99,12 +125,9 @@ class DiceCubePainter extends CustomPainter {
     final DiceRollFrame pose = frame();
     final double extent = size.shortestSide;
     final double half = extent * 0.315;
-    final Offset center = Offset(
-      size.width / 2 + pose.horizontal * extent,
-      size.height / 2 - pose.lift * extent,
-    );
-
-    _paintShadow(canvas, size, pose, half, center.dx);
+    final double centerX = size.width / 2 + pose.horizontal * extent;
+    // A fixed baseline centers the resting die and leaves room for its shadow.
+    final double groundY = size.height / 2 + _restBounds.height * half / 2;
 
     // Rotate the basis once. Every point and normal then uses the same
     // transform, including the pips and the curved corner geometry.
@@ -112,8 +135,7 @@ class DiceCubePainter extends CustomPainter {
         .rotateX(pose.x)
         .rotateY(pose.y)
         .rotateZ(pose.z)
-        .rotateX(-0.13)
-        .rotateY(0.16);
+        .rotateX(_cameraTilt);
 
     final _Vector axisX = rotateBasis(const _Vector(1, 0, 0));
     final _Vector axisY = rotateBasis(const _Vector(0, 1, 0));
@@ -122,18 +144,28 @@ class DiceCubePainter extends CustomPainter {
     _Vector rotate(_Vector point) =>
         axisX * point.x + axisY * point.y + axisZ * point.z;
 
-    Offset project(_Vector point) {
-      final _Vector rotated = rotate(point);
-      final double perspective = 7 / (7 - rotated.z);
-      return center + Offset(rotated.x, rotated.y) * half * perspective;
-    }
-
-    final List<Offset> positions = <Offset>[];
+    final List<Offset> projected = <Offset>[];
     final List<Color> colors = <Color>[];
     for (final _MeshVertex vertex in _mesh.vertices) {
-      positions.add(project(vertex.position));
+      projected.add(_projectUnit(rotate(vertex.position)) * half);
       colors.add(_resinColor(rotate(vertex.normal)));
     }
+
+    // Anchor the projected silhouette, not the cube's mathematical origin.
+    // During a tumble, the lowest point follows the existing bounce lift.
+    final Rect bounds = _projectedBounds(projected);
+    final Offset origin = Offset(
+      centerX - bounds.center.dx,
+      groundY - pose.lift * extent - bounds.bottom,
+    );
+    final List<Offset> positions = projected
+        .map((Offset point) => point + origin)
+        .toList(growable: false);
+
+    Offset project(_Vector point) =>
+        origin + _projectUnit(rotate(point)) * half;
+
+    _paintShadow(canvas, size, pose, half, centerX, groundY);
 
     // The rounded cube is convex. Cull back-facing triangles, so no hidden
     // surface is painted through the body during a tumble.
@@ -163,7 +195,7 @@ class DiceCubePainter extends CustomPainter {
     );
 
     for (final _Face face in _faces) {
-      if (rotate(face.normal).z * 7 <= 1) {
+      if (rotate(face.normal).z * _cameraDistance <= 1) {
         continue;
       }
       for (final Offset pip in _pips[face.value - 1]) {
@@ -193,10 +225,11 @@ class DiceCubePainter extends CustomPainter {
     DiceRollFrame pose,
     double half,
     double centerX,
+    double groundY,
   ) {
     final double shadowScale = 1 - pose.lift * 1.1;
     final Rect shadow = Rect.fromCenter(
-      center: Offset(centerX, size.height / 2 + half * 1.13),
+      center: Offset(centerX, groundY),
       width: half * 1.9 * shadowScale,
       height: half * 0.30 * shadowScale,
     );
