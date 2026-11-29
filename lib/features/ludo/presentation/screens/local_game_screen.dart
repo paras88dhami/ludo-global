@@ -426,13 +426,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
   Future<void> _showWinner() async {
     final String winner = _winnerName(_state);
 
-    await AdService.instance
-        .showMatchFinishInterstitialIfNeeded();
-    if (!mounted) {
-      return;
-    }
-
-    await showDialog<void>(
+    final bool? replay = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => MatchResultDialog(
@@ -440,16 +434,19 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
         subtitle: 'All four tokens reached the center.',
         accentColor: LudoGlobalColors.gold,
         icon: Icons.emoji_events_rounded,
-        onPlayAgain: () {
-          Navigator.of(dialogContext).pop();
-          setState(_resetGame);
-        },
-        onBack: () {
-          Navigator.of(dialogContext).pop();
-          Navigator.of(context).pop();
-        },
+        beforePlayAgain: AdService.instance.showMatchFinishInterstitialIfNeeded,
+        onPlayAgain: () => Navigator.of(dialogContext).pop(true),
+        onBack: () => Navigator.of(dialogContext).pop(false),
       ),
     );
+    if (!mounted) {
+      return;
+    }
+    if (replay == true) {
+      setState(_resetGame);
+    } else if (replay == false) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _openGameMenu() async {

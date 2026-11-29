@@ -572,13 +572,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
     final String winner = _winnerName(_state);
     final bool humanWon = _state.winnerPlayerId == 'player_0';
 
-    await AdService.instance
-        .showMatchFinishInterstitialIfNeeded();
-    if (!mounted) {
-      return;
-    }
-
-    await showDialog<void>(
+    final bool? replay = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => MatchResultDialog(
@@ -592,16 +586,24 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> {
         icon: humanWon
             ? Icons.emoji_events_rounded
             : Icons.smart_toy_rounded,
-        onPlayAgain: () {
-          Navigator.of(dialogContext).pop();
-          setState(_resetGame);
-        },
-        onBack: () {
-          Navigator.of(dialogContext).pop();
-          Navigator.of(context).pop();
-        },
+        beforePlayAgain: AdService.instance.showMatchFinishInterstitialIfNeeded,
+        onPlayAgain: () => Navigator.of(dialogContext).pop(true),
+        onBack: () => Navigator.of(dialogContext).pop(false),
       ),
     );
+    if (!mounted) {
+      return;
+    }
+    if (replay == true) {
+      // Let the completed match's AI loop exit before starting another.
+      unawaited(Future<void>.delayed(Duration.zero, () {
+        if (mounted) {
+          setState(_resetGame);
+        }
+      }));
+    } else if (replay == false) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _confirmQuit() async {

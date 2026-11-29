@@ -224,16 +224,17 @@ class AdService extends ChangeNotifier {
     bool rewardEarned = false;
 
     void complete(RewardedAdOutcome outcome) {
-      if (!completer.isCompleted) {
-        completer.complete(outcome);
+      if (completer.isCompleted) {
+        return;
       }
+      completer.complete(outcome);
+      unawaited(ad.dispose());
+      unawaited(_loadRewarded());
     }
 
     ad.fullScreenContentCallback =
         FullScreenContentCallback<RewardedAd>(
       onAdDismissedFullScreenContent: (RewardedAd dismissedAd) {
-        dismissedAd.dispose();
-        unawaited(_loadRewarded());
         complete(
           rewardEarned
               ? RewardedAdOutcome.earned
@@ -244,39 +245,32 @@ class AdService extends ChangeNotifier {
         RewardedAd failedAd,
         AdError error,
       ) {
-        failedAd.dispose();
-        unawaited(_loadRewarded());
         complete(RewardedAdOutcome.unavailable);
       },
     );
 
-    unawaited(
-      ad.show(
-        onUserEarnedReward: (
-          AdWithoutView ad,
-          RewardItem reward,
-        ) {
-          if (rewardEarned) {
+    try {
+      await ad.show(
+        onUserEarnedReward: (AdWithoutView ad, RewardItem reward) {
+          if (rewardEarned || completer.isCompleted) {
             return;
           }
-
           rewardEarned = true;
           unawaited(_grantAdFreeMatch());
         },
-      ),
-    );
-
-    return completer.future;
+      ).timeout(const Duration(seconds: 10));
+      return await completer.future.timeout(const Duration(minutes: 2));
+    } catch (_) {
+      complete(rewardEarned
+          ? RewardedAdOutcome.earned
+          : RewardedAdOutcome.unavailable);
+      return completer.future;
+    }
   }
 
   Future<void> showMatchFinishInterstitialIfNeeded() async {
     if (!await _mayRequestAds()) {
       // Do not spend an ad-free match when no ads may be shown.
-      return;
-    }
-
-    if (_adFreeMatches > 0) {
-      await _consumeAdFreeMatch();
       return;
     }
 
@@ -286,14 +280,27 @@ class AdService extends ChangeNotifier {
       return;
     }
 
+    // Preserve the reward until there is an actual ad to skip.
+    if (_adFreeMatches > 0) {
+      try {
+        await _consumeAdFreeMatch();
+      } catch (_) {
+        // A storage failure must not interrupt the match transition.
+      }
+      return;
+    }
+
     _interstitialAd = null;
 
     final Completer<void> completer = Completer<void>();
 
     void complete() {
-      if (!completer.isCompleted) {
-        completer.complete();
+      if (completer.isCompleted) {
+        return;
       }
+      completer.complete();
+      unawaited(ad.dispose());
+      unawaited(_loadInterstitial());
     }
 
     ad.fullScreenContentCallback =
@@ -301,22 +308,23 @@ class AdService extends ChangeNotifier {
       onAdDismissedFullScreenContent: (
         InterstitialAd dismissedAd,
       ) {
-        dismissedAd.dispose();
-        unawaited(_loadInterstitial());
         complete();
       },
       onAdFailedToShowFullScreenContent: (
         InterstitialAd failedAd,
         AdError error,
       ) {
-        failedAd.dispose();
-        unawaited(_loadInterstitial());
         complete();
       },
     );
 
-    unawaited(ad.show());
-    await completer.future;
+    try {
+      await ad.show().timeout(const Duration(seconds: 10));
+      await completer.future.timeout(const Duration(minutes: 2));
+    } catch (_) {
+      // SDK errors or a missing callback must not block the next match.
+      complete();
+    }
   }
 
   Future<void> _loadInterstitial() async {
@@ -391,7 +399,11 @@ class AdService extends ChangeNotifier {
 
   Future<void> _grantAdFreeMatch() async {
     _adFreeMatches += 1;
-    await _preferences?.setInt(_adFreeMatchesKey, _adFreeMatches);
+    try {
+      await _preferences?.setInt(_adFreeMatchesKey, _adFreeMatches);
+    } catch (_) {
+      // Keep the earned reward available in memory for this session.
+    }
   }
 
   Future<void> _consumeAdFreeMatch() async {

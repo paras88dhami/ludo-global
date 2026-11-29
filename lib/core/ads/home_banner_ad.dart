@@ -117,11 +117,10 @@ class _HomeBannerAdState extends State<HomeBannerAd> {
 
   @override
   Widget build(BuildContext context) {
-    if (!AdService.instance.canShowAds) {
+    final BannerAd? ad = _bannerAd;
+    if (!AdService.instance.canShowAds || ad == null) {
       return const SizedBox.shrink();
     }
-
-    final BannerAd? ad = _bannerAd;
 
     return Container(
       width: double.infinity,
@@ -136,13 +135,11 @@ class _HomeBannerAdState extends State<HomeBannerAd> {
         ),
       ),
       alignment: Alignment.center,
-      child: ad == null
-          ? const SizedBox(height: 50)
-          : SizedBox(
-              width: ad.size.width.toDouble(),
-              height: ad.size.height.toDouble(),
-              child: AdWidget(ad: ad),
-            ),
+      child: SizedBox(
+        width: ad.size.width.toDouble(),
+        height: ad.size.height.toDouble(),
+        child: AdWidget(ad: ad),
+      ),
     );
   }
 
