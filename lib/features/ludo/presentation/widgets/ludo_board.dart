@@ -183,7 +183,6 @@ class LudoBoard extends StatelessWidget {
       final Widget label = _BoardPlayerLabel(
         playerName: player.name,
         progressLabel: '$finished/${player.tokens.length}',
-        color: LudoReferenceVisuals.colorFor(player.color),
         darkColor: LudoReferenceVisuals.darkColorFor(player.color),
         height: cell * 0.60,
       );
@@ -386,63 +385,41 @@ class _BoardPlayerLabel extends StatelessWidget {
   const _BoardPlayerLabel({
     required this.playerName,
     required this.progressLabel,
-    required this.color,
     required this.darkColor,
     required this.height,
   });
 
   final String playerName;
   final String progressLabel;
-  final Color color;
   final Color darkColor;
   final double height;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
-      child: Row(
-        children: [
-          Container(
-            height: height * 0.80,
-            constraints: BoxConstraints(minWidth: height * 1.45),
-            padding: EdgeInsets.symmetric(horizontal: height * 0.26),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: darkColor.withValues(alpha: 0.78),
-              borderRadius: BorderRadius.circular(height * 0.28),
-            ),
-            child: Text(
-              progressLabel,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: height * 0.41,
-                fontWeight: FontWeight.w900,
-                height: 1,
-              ),
+    return Semantics(
+      label: '$playerName, $progressLabel pawns finished',
+      excludeSemantics: true,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          height: height * 0.80,
+          constraints: BoxConstraints(minWidth: height * 1.45),
+          padding: EdgeInsets.symmetric(horizontal: height * 0.26),
+          decoration: BoxDecoration(
+            color: darkColor.withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(height * 0.28),
+          ),
+          child: Text(
+            progressLabel,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: height * 0.41,
+              fontWeight: FontWeight.w900,
+              height: 1,
             ),
           ),
-          SizedBox(width: height * 0.12),
-          Expanded(
-            child: Text(
-              playerName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: darkColor,
-                fontSize: height * 0.66,
-                fontWeight: FontWeight.w900,
-                height: 1,
-                shadows: <Shadow>[
-                  Shadow(
-                    color: color.withValues(alpha: 0.28),
-                    blurRadius: 1,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

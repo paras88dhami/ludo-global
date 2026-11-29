@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../domain/entities/game_phase.dart';
 import '../../domain/entities/ludo_game_state.dart';
 import '../../domain/entities/player_color.dart';
-import '../style/ludo_reference_visuals.dart';
 import 'player_dice_slot.dart';
 import 'player_game_panel.dart';
 
@@ -15,6 +15,8 @@ class GameBoardStage extends StatelessWidget {
     required this.diceValue,
     required this.diceRolling,
     required this.diceEnabled,
+    required this.moveInProgress,
+    required this.turnAnnouncement,
     required this.onRoll,
     this.computerPlayerIds = const <String>{},
     super.key,
@@ -25,6 +27,8 @@ class GameBoardStage extends StatelessWidget {
   final int diceValue;
   final bool diceRolling;
   final bool diceEnabled;
+  final bool moveInProgress;
+  final String turnAnnouncement;
   final VoidCallback onRoll;
   final Set<String> computerPlayerIds;
 
@@ -50,8 +54,6 @@ class GameBoardStage extends StatelessWidget {
         final double diceSize = cell * 2.70;
         final double edgeInset = cell * 0.20;
         final double hudGap = cell * 0.10;
-        final Color activeColor =
-            LudoReferenceVisuals.colorFor(gameState.currentPlayer.color);
 
         return Stack(
           clipBehavior: Clip.none,
@@ -90,15 +92,15 @@ class GameBoardStage extends StatelessWidget {
                       blurRadius: 6,
                       offset: const Offset(0, 3),
                     ),
-                    if (diceRolling)
-                      BoxShadow(
-                        color: activeColor.withValues(alpha: 0.13),
-                        blurRadius: 14,
-                        spreadRadius: 1,
-                      ),
                   ],
                 ),
-                child: RepaintBoundary(child: board),
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  liveRegion: true,
+                  label: turnAnnouncement,
+                  child: RepaintBoundary(child: board),
+                ),
               ),
             ),
             for (final player in gameState.players)
@@ -182,8 +184,8 @@ class GameBoardStage extends StatelessWidget {
           left: diceX,
           top: diceY,
           child: PlayerDiceSlot(
-            color: color,
-            active: true,
+            showRollCue: !moveInProgress &&
+                gameState.phase == GamePhase.waitingForRoll,
             value: diceValue,
             rolling: diceRolling,
             enabled: diceEnabled,

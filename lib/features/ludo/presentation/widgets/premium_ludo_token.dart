@@ -48,20 +48,35 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
 
   late final AnimationController _glowController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 650),
-    value: 1,
+    duration: const Duration(milliseconds: 1900),
+    value: 0.5,
   );
 
   @override
   void initState() {
     super.initState();
     _syncMotion();
+  }
+
+  bool _reduceMotion = false;
+
+  bool get _showBeam => widget.highlighted || widget.moving;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _syncAttentionGlow();
   }
 
   @override
   void didUpdateWidget(covariant PremiumLudoToken oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (widget.highlighted != oldWidget.highlighted ||
+        widget.moving != oldWidget.moving) {
+      _syncAttentionGlow();
+    }
 
     final bool movedOneStep =
         widget.moving && oldWidget.movementStep != widget.movementStep;
@@ -78,23 +93,18 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
         oldWidget.returning != widget.returning) {
       _syncMotion();
     }
-
-    if (oldWidget.highlighted != widget.highlighted) {
-      _syncAttentionGlow();
-    }
   }
 
   void _syncAttentionGlow() {
-    if (widget.highlighted) {
+    if (_showBeam && !_reduceMotion) {
+      if (!_glowController.isAnimating) {
+        _glowController.repeat();
+      }
+    } else {
       _glowController
-        ..value = 1
-        ..repeat(reverse: true);
-      return;
+        ..stop()
+        ..value = 0.5;
     }
-
-    _glowController
-      ..stop()
-      ..value = 0;
   }
 
   void _syncMotion() {
@@ -124,7 +134,18 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
       ..reset();
   }
 
-  Color get _accentColor => LudoReferenceVisuals.colorFor(widget.playerColor);
+  Shader _beamShader(Rect bounds) {
+    final double x = -0.75 + 1.5 * _glowController.value;
+    return LinearGradient(
+      begin: Alignment(x - 0.55, -0.18),
+      end: Alignment(x + 0.55, 0.18),
+      colors: const <Color>[
+        Color(0x0AFFFFFF),
+        Color(0x78FFFFFF),
+        Color(0x0AFFFFFF),
+      ],
+    ).createShader(bounds);
+  }
 
   @override
   void dispose() {
@@ -160,11 +181,13 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                   _glowController,
                 ],
               ),
-              builder: (context, _) {
+              child: SvgPicture.asset(
+                GameAssetPaths.pawnFor(displayColor),
+                fit: BoxFit.contain,
+                alignment: Alignment.bottomCenter,
+              ),
+              builder: (context, pawn) {
                 final double t = _motionController.value;
-                final double glow = widget.highlighted
-                    ? Curves.easeInOut.transform(_glowController.value)
-                    : 0;
 
                 final double lift = widget.returning
                     ? math.sin(t * math.pi).abs()
@@ -203,8 +226,7 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                     clipBehavior: Clip.none,
                     alignment: Alignment.bottomCenter,
                     children: [
-                      // Highlight / shield glow.
-                      if (widget.highlighted || widget.shielded)
+                      if (widget.shielded)
                         Positioned(
                           left: -widget.size * 0.18,
                           right: -widget.size * 0.18,
@@ -215,24 +237,29 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                               shape: BoxShape.circle,
                               boxShadow: <BoxShadow>[
                                 BoxShadow(
-                                  color: (widget.shielded
-                                          ? const Color(0xFF29D9FF)
-                                          : _accentColor)
-                                      .withValues(
-                                    alpha: widget.highlighted
-                                        ? 0.28 + (glow * 0.64)
-                                        : 0.58,
-                                  ),
-                                  blurRadius: widget.size *
-                                      (widget.highlighted
-                                          ? 0.34 + (glow * 0.52)
-                                          : 0.58),
-                                  spreadRadius: widget.size *
-                                      (widget.highlighted
-                                          ? 0.010 + (glow * 0.075)
-                                          : 0.025),
+                                  color: const Color(0x9429D9FF),
+                                  blurRadius: widget.size * 0.58,
+                                  spreadRadius: widget.size * 0.025,
                                 ),
                               ],
+                            ),
+                          ),
+                        ),
+
+                      if (_showBeam)
+                        Positioned(
+                          left: widget.size * 0.18,
+                          right: widget.size * 0.18,
+                          bottom: widget.size * 0.08,
+                          height: widget.size * 0.94,
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: RadialGradient(
+                                colors: <Color>[
+                                  Color(0x55FFFFFF),
+                                  Color(0x00FFFFFF),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -273,11 +300,13 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                           child: SizedBox(
                             width: widget.size * 1.92,
                             height: widget.size * 1.30,
-                            child: SvgPicture.asset(
-                              GameAssetPaths.pawnFor(displayColor),
-                              fit: BoxFit.contain,
-                              alignment: Alignment.bottomCenter,
-                            ),
+                            child: _showBeam
+                                ? ShaderMask(
+                                    shaderCallback: _beamShader,
+                                    blendMode: BlendMode.srcATop,
+                                    child: pawn,
+                                  )
+                                : pawn,
                           ),
                         ),
                       ),

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../core/assets/game_asset_paths.dart';
-import '../../../../core/theme/ludo_global_tokens.dart';
 
 class AnimatedDice extends StatefulWidget {
   const AnimatedDice({
@@ -12,8 +11,6 @@ class AnimatedDice extends StatefulWidget {
     required this.enabled,
     required this.rolling,
     required this.onTap,
-    this.accentColor = LudoGlobalColors.electricBlue,
-    this.attentionPulse = 0,
     this.size = 110,
     this.compact = false,
     this.launchDirection = Offset.zero,
@@ -24,8 +21,6 @@ class AnimatedDice extends StatefulWidget {
   final bool enabled;
   final bool rolling;
   final VoidCallback onTap;
-  final Color accentColor;
-  final double attentionPulse;
   final double size;
   final bool compact;
   final Offset launchDirection;
@@ -176,11 +171,6 @@ class _AnimatedDiceState extends State<AnimatedDice>
                     child: _FlatDiceFace(
                       value: previewValue,
                       size: widget.size,
-                      accentColor: widget.accentColor,
-                      active: widget.enabled || widget.rolling || _settling,
-                      attentionPulse: widget.enabled
-                          ? widget.attentionPulse.clamp(0.0, 1.0)
-                          : 0,
                       travel: travel,
                     ),
                   ),
@@ -198,17 +188,11 @@ class _FlatDiceFace extends StatelessWidget {
   const _FlatDiceFace({
     required this.value,
     required this.size,
-    required this.accentColor,
-    required this.active,
-    required this.attentionPulse,
     required this.travel,
   });
 
   final int value;
   final double size;
-  final Color accentColor;
-  final bool active;
-  final double attentionPulse;
   final double travel;
 
   @override
@@ -256,39 +240,6 @@ class _FlatDiceFace extends StatelessWidget {
               ),
             ),
           ),
-
-          // Strong attention glow directly around the dice.
-          //
-          // When the dice is waiting for a tap this cycles:
-          // HIGH -> LOW -> HIGH. Once rolling starts or the player must
-          // choose a pawn, the attention pulse stops.
-          if (active)
-            Container(
-              width: size * 1.06,
-              height: size * 1.06,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(
-                  size * 0.20,
-                ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: accentColor.withValues(
-                      alpha: attentionPulse > 0
-                          ? 0.24 + (attentionPulse * 0.66)
-                          : 0.13,
-                    ),
-                    blurRadius: size *
-                        (attentionPulse > 0
-                            ? 0.24 + (attentionPulse * 0.40)
-                            : 0.22),
-                    spreadRadius: size *
-                        (attentionPulse > 0
-                            ? 0.020 + (attentionPulse * 0.070)
-                            : 0.015),
-                  ),
-                ],
-              ),
-            ),
 
           // -----------------------------------------------------
           // ACTUAL DICE SVG
