@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/ludo_global_tokens.dart';
 import '../../domain/entities/power_type.dart';
 import 'power_icon.dart';
 
@@ -22,7 +25,24 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1500),
-  )..repeat(reverse: true);
+  );
+
+  Color get _glowColor => switch (widget.type) {
+        PowerType.doubleDistance => LudoGlobalColors.red,
+        PowerType.shield => LudoGlobalColors.electricBlue,
+        PowerType.diceControl => LudoGlobalColors.purple,
+        PowerType.bonusRoll => LudoGlobalColors.gold,
+      };
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -32,19 +52,47 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
 
   @override
   Widget build(BuildContext context) {
+    final Widget icon = PowerIcon(type: widget.type, size: widget.size);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return IgnorePointer(child: icon);
+    }
+
     return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _controller,
-        child: PowerIcon(type: widget.type, size: widget.size),
-        builder: (context, child) {
-          if (MediaQuery.disableAnimationsOf(context)) {
-            return child!;
-          }
-          final double progress = Curves.easeInOut.transform(_controller.value);
-          return Transform.translate(
-            offset: Offset(0, -widget.size * 0.035 * progress),
-            child: Transform.scale(
-              scale: 0.96 + progress * 0.04,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.62, end: 1),
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutBack,
+        child: AnimatedBuilder(
+          animation: _controller,
+          child: icon,
+          builder: (context, child) {
+            final double wave =
+                (math.sin(_controller.value * math.pi * 2) + 1) / 2;
+            return Transform.translate(
+              offset: Offset(0, -widget.size * (0.025 + wave * 0.035)),
+              child: Transform.scale(
+                scale: 0.96 + wave * 0.07,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: _glowColor.withValues(alpha: 0.18 + wave * 0.20),
+                        blurRadius: widget.size * (0.18 + wave * 0.17),
+                      ),
+                    ],
+                  ),
+                  child: child,
+                ),
+              ),
+            );
+          },
+        ),
+        builder: (context, entranceScale, child) {
+          return Transform.scale(
+            scale: entranceScale,
+            child: Opacity(
+              opacity: entranceScale.clamp(0.0, 1.0).toDouble(),
               child: child,
             ),
           );
