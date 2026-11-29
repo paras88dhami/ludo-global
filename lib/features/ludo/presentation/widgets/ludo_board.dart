@@ -108,12 +108,17 @@ class LudoBoard extends StatelessWidget {
     required List<_TokenPlacement> placements,
     required double tokenSize,
   }) {
-    // Paint from the back of the board toward the viewer. Pawns lower on
-    // screen are painted later, while non-movable pawns remain transparent
-    // to taps via IgnorePointer below.
+    // Paint cued pawns above idle pawns so their highlights stay visible.
+    // Keep normal depth ordering within each group.
     final List<_TokenPlacement> depthSortedPlacements =
         List<_TokenPlacement>.of(placements)
           ..sort((_TokenPlacement a, _TokenPlacement b) {
+            final bool aMovable = movableTokenIds.contains(a.tokenId) || a.tokenId == movingTokenId;
+            final bool bMovable = movableTokenIds.contains(b.tokenId) || b.tokenId == movingTokenId;
+            if (aMovable != bMovable) {
+              return aMovable ? 1 : -1;
+            }
+
             final int vertical = a.center.dy.compareTo(b.center.dy);
             if (vertical != 0) {
               return vertical;
@@ -122,12 +127,6 @@ class LudoBoard extends StatelessWidget {
             final int horizontal = a.center.dx.compareTo(b.center.dx);
             if (horizontal != 0) {
               return horizontal;
-            }
-
-            final bool aMovable = movableTokenIds.contains(a.tokenId);
-            final bool bMovable = movableTokenIds.contains(b.tokenId);
-            if (aMovable != bMovable) {
-              return aMovable ? 1 : -1;
             }
 
             return a.tokenId.compareTo(b.tokenId);
