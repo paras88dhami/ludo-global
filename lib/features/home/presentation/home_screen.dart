@@ -30,6 +30,50 @@ class HomeScreen extends StatelessWidget {
     }
   }
 
+  static const String _feedbackFormUrl =
+      String.fromEnvironment('LUDO_FEEDBACK_FORM_URL');
+  static const String _feedbackEmail = 'parasparepsd@gmail.com';
+
+  Future<void> _sendFeedback(BuildContext context) async {
+    try {
+      await _privacyChannel.invokeMethod<void>(
+        'openFeedback',
+        <String, String>{'formUrl': _feedbackFormUrl},
+      );
+    } catch (_) {
+      if (!context.mounted) {
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Send Feedback'),
+          content: const Text(
+            'Could not open the feedback form or email app. '
+            'You can send your feedback to $_feedbackEmail.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                await Clipboard.setData(
+                  const ClipboardData(text: _feedbackEmail),
+                );
+                if (dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
+              },
+              child: const Text('Copy email'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Future<void> _openAdPrivacyChoices(BuildContext context) async {
     final bool success =
         await AdService.instance.showPrivacyOptionsForm();
@@ -193,6 +237,12 @@ class HomeScreen extends StatelessWidget {
                               onPressed: () => HowToPlaySheet.show(context),
                               icon: const Icon(Icons.menu_book_rounded, size: 18),
                               label: const Text('How to Play'),
+                            ),
+                            TextButton.icon(
+                              key: const Key('send_feedback_button'),
+                              onPressed: () => _sendFeedback(context),
+                              icon: const Icon(Icons.feedback_outlined, size: 18),
+                              label: const Text('Send Feedback'),
                             ),
                             TextButton.icon(
                               key: const Key('privacy_policy_button'),
