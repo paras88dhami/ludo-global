@@ -49,6 +49,9 @@ class AdService extends ChangeNotifier {
 
       // Google recommends updating UMP consent information on each launch.
       final bool updated = await _requestConsentInfoUpdate();
+      if (kDebugMode) {
+        await _logConsentStatus('After consent update');
+      }
       if (updated) {
         await _showConsentFormIfRequired();
       }
@@ -70,12 +73,35 @@ class AdService extends ChangeNotifier {
     }
   }
 
+  void _logConsent(String message) {
+    if (kDebugMode) {
+      debugPrint('[UMP] $message');
+    }
+  }
+
+  Future<void> _logConsentStatus(String stage) async {
+    if (!kDebugMode) {
+      return;
+    }
+
+    try {
+      final ConsentStatus status =
+          await ConsentInformation.instance.getConsentStatus();
+      final bool formAvailable =
+          await ConsentInformation.instance.isConsentFormAvailable();
+      _logConsent('$stage: status=$status, formAvailable=$formAvailable');
+    } catch (error) {
+      _logConsent('$stage: diagnostic query failed: $error');
+    }
+  }
+
   ConsentRequestParameters _consentRequestParameters() {
     const String testDeviceId =
         String.fromEnvironment('LUDO_UMP_TEST_DEVICE_ID');
 
     // Debug-only geography simulation; release builds always use real geography.
     if (kDebugMode && testDeviceId.isNotEmpty) {
+      _logConsent('EEA debug geography enabled');
       return ConsentRequestParameters(
         consentDebugSettings: ConsentDebugSettings(
           debugGeography: DebugGeography.debugGeographyEea,
@@ -83,6 +109,7 @@ class AdService extends ChangeNotifier {
         ),
       );
     }
+    _logConsent('Using real device geography');
     return ConsentRequestParameters();
   }
 
@@ -93,11 +120,13 @@ class AdService extends ChangeNotifier {
       ConsentInformation.instance.requestConsentInfoUpdate(
         _consentRequestParameters(),
         () {
+          _logConsent('Consent information update succeeded');
           if (!result.isCompleted) {
             result.complete(true);
           }
         },
         (FormError error) {
+          _logConsent('Consent update failed: ${error.errorCode}: ${error.message}');
           if (!result.isCompleted) {
             result.complete(false);
           }
@@ -105,7 +134,8 @@ class AdService extends ChangeNotifier {
       );
 
       return await result.future;
-    } catch (_) {
+    } catch (error) {
+      _logConsent('Consent update exception: $error');
       return false;
     }
   }
@@ -116,13 +146,19 @@ class AdService extends ChangeNotifier {
     try {
       await ConsentForm.loadAndShowConsentFormIfRequired(
         (FormError? error) {
+          if (error != null) {
+            _logConsent('Consent form failed: ${error.errorCode}: ${error.message}');
+          } else {
+            _logConsent('Consent form callback completed without error');
+          }
           if (!dismissed.isCompleted) {
             dismissed.complete();
           }
         },
       );
       await dismissed.future;
-    } catch (_) {
+    } catch (error) {
+      _logConsent('Consent form exception: $error');
       // If the form fails, canRequestAds() decides whether ads are allowed.
     }
   }
@@ -137,13 +173,18 @@ class AdService extends ChangeNotifier {
           await ConsentInformation.instance
               .getPrivacyOptionsRequirementStatus() ==
           PrivacyOptionsRequirementStatus.required;
-    } catch (_) {
+    } catch (error) {
+      _logConsent('Consent permission query failed: $error');
       // Fail closed when the SDK cannot confirm permission.
       allowed = false;
     }
 
     _canRequestAds = allowed;
     _privacyOptionsRequired = optionsRequired;
+    _logConsent('canRequestAds=$allowed, privacyOptionsRequired=$optionsRequired');
+    if (kDebugMode) {
+      await _logConsentStatus('Current consent');
+    }
 
     if (!allowed) {
       final InterstitialAd? interstitial = _interstitialAd;
@@ -197,6 +238,11 @@ class AdService extends ChangeNotifier {
       });
 
       final FormError? error = await dismissed.future;
+      if (error != null) {
+        _logConsent('Privacy options failed: ${error.errorCode}: ${error.message}');
+      } else {
+        _logConsent('Privacy options callback completed without error');
+      }
       await _refreshConsentState();
 
       if (_canRequestAds) {
