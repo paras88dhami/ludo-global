@@ -13,12 +13,6 @@ class DiceRollFrame {
     this.horizontal = 0,
   });
 
-  final double x;
-  final double y;
-  final double z;
-  final double lift;
-  final double horizontal;
-
   factory DiceRollFrame.rest(int value) {
     switch (value) {
       case 2:
@@ -35,6 +29,12 @@ class DiceRollFrame {
         return const DiceRollFrame(x: 0, y: 0, z: 0);
     }
   }
+
+  final double x;
+  final double y;
+  final double z;
+  final double lift;
+  final double horizontal;
 }
 
 abstract final class DiceRollAnimation {
