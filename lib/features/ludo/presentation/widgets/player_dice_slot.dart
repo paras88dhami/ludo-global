@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'animated_dice.dart';
+import 'turn_glow.dart';
 
 class PlayerDiceSlot extends StatelessWidget {
   const PlayerDiceSlot({
@@ -49,6 +50,26 @@ class PlayerDiceSlot extends StatelessWidget {
             ),
           ),
 
+          if (showRollCue)
+            Positioned(
+              left: tailOnRight ? -2 : size * 0.20 - 2,
+              right: tailOnRight ? size * 0.20 - 2 : -2,
+              height: size * 0.88 + 4,
+              child: TurnGlow(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(size * 0.19 + 2),
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xB3FFFFFF),
+                        blurRadius: size * 0.16,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           Positioned(
             left: tailOnRight ? 0 : size * 0.20,
             right: tailOnRight ? size * 0.20 : 0,
@@ -78,9 +99,7 @@ class PlayerDiceSlot extends StatelessWidget {
                   ],
                 ),
                 border: Border.all(
-                  color: showRollCue
-                      ? const Color(0xCCFFFFFF)
-                      : const Color(0xFF0B0E28),
+                  color: const Color(0xFF0B0E28),
                   width: size * 0.036,
                 ),
                 boxShadow: <BoxShadow>[
@@ -94,12 +113,6 @@ class PlayerDiceSlot extends StatelessWidget {
                       size * 0.07,
                     ),
                   ),
-                  if (showRollCue)
-                    BoxShadow(
-                      color: const Color(0x60FFFFFF),
-                      blurRadius: size * 0.13,
-                      spreadRadius: size * 0.012,
-                    ),
                 ],
               ),
 

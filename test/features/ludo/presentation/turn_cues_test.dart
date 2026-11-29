@@ -8,6 +8,8 @@ import 'package:ludo_global/features/ludo/presentation/widgets/game_board_stage.
 import 'package:ludo_global/features/ludo/presentation/widgets/player_dice_slot.dart';
 import 'package:ludo_global/features/ludo/presentation/widgets/premium_ludo_token.dart';
 
+import 'package:ludo_global/features/ludo/presentation/widgets/turn_glow.dart';
+
 void main() {
   testWidgets('die cue follows the roll phase on either seat', (tester) async {
     final initial = LudoGameEngine().createGame(
@@ -42,6 +44,12 @@ void main() {
     }
 
     expect((await showTurn(0, GamePhase.waitingForRoll)).showRollCue, isTrue);
+    final fade = find.descendant(of: find.byType(TurnGlow), matching: find.byType(FadeTransition));
+    double light() => tester.widget<FadeTransition>(fade).opacity.value;
+    final initialLight = light();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(light(), isNot(closeTo(initialLight, 0.01)));
     final computer = await showTurn(1, GamePhase.waitingForRoll);
     expect(computer.showRollCue, isTrue);
     expect(computer.enabled, isFalse);
@@ -49,7 +57,7 @@ void main() {
     expect((await showTurn(1, GamePhase.gameOver)).showRollCue, isFalse);
   });
 
-  testWidgets('pawn shimmer tracks selection and motion with reduced motion',
+  testWidgets('pawn outer glow tracks selection and motion with reduced motion',
       (tester) async {
     Future<void> showPawn({bool selectable = false, bool moving = false}) {
       return tester.pumpWidget(MaterialApp(
@@ -68,13 +76,13 @@ void main() {
     }
 
     await showPawn(selectable: true);
-    expect(tester.widget<ShaderMask>(find.byType(ShaderMask)).blendMode,
-        BlendMode.srcATop);
+    expect(find.byType(TurnGlow), findsOneWidget);
+    expect(find.byType(ShaderMask), findsNothing);
     await tester.pumpAndSettle();
     await showPawn(moving: true);
-    expect(find.byType(ShaderMask), findsOneWidget);
+    expect(find.byType(TurnGlow), findsOneWidget);
     await showPawn();
-    expect(find.byType(ShaderMask), findsNothing);
+    expect(find.byType(TurnGlow), findsNothing);
     expect(find.byIcon(Icons.shield_rounded), findsOneWidget);
   });
 }
