@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/assets/game_asset_paths.dart';
 import '../../../../core/theme/ludo_global_tokens.dart';
-import '../../../../core/widgets/game_asset_picture.dart';
 import '../../domain/entities/power_type.dart';
 import '../../domain/power/power_rules.dart';
+import 'power_icon.dart';
 
 class PowerActionBar extends StatelessWidget {
   const PowerActionBar({
@@ -144,14 +143,7 @@ class _CompactPowerButton extends StatelessWidget {
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    SizedBox(
-                      width: 30,
-                      height: 30,
-                      child: GameAssetPicture.asset(
-                        GameAssetPaths.powerFor(type),
-                        fit: BoxFit.contain,
-                      ),
-                    ),
+                    PowerIcon(type: type, size: 30),
                     Positioned(
                       right: -5,
                       top: -5,
