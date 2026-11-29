@@ -26,6 +26,25 @@ void main() {
     );
   }
 
+  testWidgets('ground shadow stays anchored while the icon floats',
+      (tester) async {
+    await showPickup(tester);
+    await tester.pump(const Duration(milliseconds: 240));
+    final Finder icon = find.byType(PowerIcon);
+    final Finder shadow = find.byKey(
+      const ValueKey<String>('power-ground-shadow'),
+    );
+    expect(shadow, findsOneWidget);
+    final Offset shadowPosition = tester.getTopLeft(shadow);
+    final Offset iconPosition = tester.getTopLeft(icon);
+
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(tester.getTopLeft(shadow), shadowPosition);
+    expect(tester.getTopLeft(icon).dy, isNot(iconPosition.dy));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a collected power rises and fades out', (tester) async {
     await showPickup(tester, collecting: true);
     final icon = find.byType(PowerIcon);
@@ -44,6 +63,8 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(icon, findsNothing);
+    expect(find.byKey(const ValueKey<String>('power-ground-shadow')),
+        findsNothing);
   });
 
   testWidgets('reduced motion keeps available powers still and skips collection effects',
