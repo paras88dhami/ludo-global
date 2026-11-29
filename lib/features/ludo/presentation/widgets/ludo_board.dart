@@ -25,7 +25,7 @@ class LudoBoard extends StatelessWidget {
     this.capturedTokenIds = const <int>{},
     this.returningTokenIds = const <int>{},
     this.shieldedTokenIds = const <int>{},
-    this.powerPickupPositions = const <PowerType, int>{},
+    this.powerPickupPositions = const <int, PowerType>{},
     this.onTokenTap,
     super.key,
   });
@@ -38,7 +38,7 @@ class LudoBoard extends StatelessWidget {
   final Set<int> capturedTokenIds;
   final Set<int> returningTokenIds;
   final Set<int> shieldedTokenIds;
-  final Map<PowerType, int> powerPickupPositions;
+  final Map<int, PowerType> powerPickupPositions;
   final ValueChanged<int>? onTokenTap;
 
   @override
@@ -76,21 +76,21 @@ class LudoBoard extends StatelessWidget {
                       players: gameState!.players,
                       cell: cell,
                     ),
-                  for (final MapEntry<PowerType, int> entry
+                  for (final MapEntry<int, PowerType> entry
                       in powerPickupPositions.entries)
                     Positioned(
                       key: ValueKey<String>(
-                        '${entry.key.name}-${entry.value}',
+                        '${entry.value.name}-${entry.key}',
                       ),
                       left:
-                          (LudoBoardMap.commonPath[entry.value].column + 0.5) *
+                          (LudoBoardMap.commonPath[entry.key].column + 0.5) *
                                   cell -
                               (cell * 0.31),
-                      top: (LudoBoardMap.commonPath[entry.value].row + 0.5) *
+                      top: (LudoBoardMap.commonPath[entry.key].row + 0.5) *
                               cell -
                           (cell * 0.31),
                       child: PowerPickupMarker(
-                        type: entry.key,
+                        type: entry.value,
                         size: cell * 0.62,
                       ),
                     ),

@@ -285,10 +285,11 @@ class PowerLudoEngine {
           working.pickupAtGlobalIndex(globalIndex);
 
       if (pickup != null) {
-        final Map<PowerType, BoardPowerPickup> relocated =
+        final Map<int, BoardPowerPickup> relocated =
             _relocatePickup(
           working.pickups,
-          pickup.type,
+          pickup,
+          gameResult.state,
         );
 
         powerEvents.add(
@@ -307,7 +308,9 @@ class PowerLudoEngine {
             playerId: playerId,
             powerType: pickup.type,
             previousGlobalIndex: globalIndex,
-            globalIndex: relocated[pickup.type]!.globalIndex,
+            globalIndex: relocated.entries
+                .firstWhere((entry) => !working.pickups.containsKey(entry.key))
+                .value.globalIndex,
           ),
         );
 
@@ -386,57 +389,81 @@ class PowerLudoEngine {
         );
   }
 
-  Map<PowerType, BoardPowerPickup> _createInitialPickups() {
-    final List<int> cells =
-        List<int>.of(PowerRules.pickupEligibleGlobalIndices)
-          ..shuffle(_random);
-
-    return <PowerType, BoardPowerPickup>{
-      for (int index = 0;
-          index < PowerType.values.length;
-          index++)
-        PowerType.values[index]: BoardPowerPickup(
-          type: PowerType.values[index],
-          globalIndex: cells[index],
-        ),
-    };
+  Map<int, BoardPowerPickup> _createInitialPickups() {
+    const int half = ClassicRules.commonPathLength ~/ 2;
+    final List<int> candidates = PowerRules.pickupEligibleGlobalIndices
+        .where((index) => index < half &&
+            PowerRules.pickupEligibleGlobalIndices.contains(index + half))
+        .toList()
+      ..shuffle(_random);
+    final Map<int, BoardPowerPickup> pickups = <int, BoardPowerPickup>{};
+    for (final PowerType type in PowerType.values) {
+      final int index = candidates.firstWhere((index) =>
+          pickups.keys.every((other) => _trackDistance(index, other) >= 3),
+          orElse: () => candidates.first);
+      candidates.remove(index);
+      for (final int cell in <int>[index, index + half]) {
+        pickups[cell] = BoardPowerPickup(type: type, globalIndex: cell);
+      }
+    }
+    return pickups;
   }
 
-  Map<PowerType, BoardPowerPickup> _relocatePickup(
-    Map<PowerType, BoardPowerPickup> pickups,
-    PowerType type,
+  int _trackDistance(int first, int second) {
+    final int difference = (first - second).abs();
+    return min(difference, ClassicRules.commonPathLength - difference);
+  }
+
+  Map<int, BoardPowerPickup> _relocatePickup(
+    Map<int, BoardPowerPickup> pickups,
+    BoardPowerPickup current,
+    LudoGameState gameState,
   ) {
-    final BoardPowerPickup current = pickups[type] ??
-        (throw StateError('Missing pickup for $type.'));
-
-    final Set<int> occupiedByOthers = pickups.entries
-        .where((entry) => entry.key != type)
-        .map((entry) => entry.value.globalIndex)
-        .toSet();
-
-    final List<int> available = PowerRules
-        .pickupEligibleGlobalIndices
-        .where(
-          (index) =>
-              index != current.globalIndex &&
-              !occupiedByOthers.contains(index),
-        )
-        .toList(growable: false);
-
-    if (available.isEmpty) {
-      throw StateError('No eligible cell is available for $type.');
+    const int half = ClassicRules.commonPathLength ~/ 2;
+    final int opposite = (current.globalIndex + half) %
+        ClassicRules.commonPathLength;
+    final Set<int> occupied = <int>{...pickups.keys};
+    for (final player in gameState.players) {
+      for (final LudoToken token in player.tokens) {
+        if (token.status == TokenStatus.active &&
+            token.pathPosition >= 0 &&
+            token.pathPosition < ClassicRules.sharedPathProgressLength) {
+          occupied.add(LudoBoardMap.globalIndexFor(
+            color: token.color,
+            pathPosition: token.pathPosition,
+          ));
+        }
+      }
     }
-
-    final int nextIndex =
-        available[_random.nextInt(available.length)];
-
-    return <PowerType, BoardPowerPickup>{
+    final List<int> available = PowerRules.pickupEligibleGlobalIndices
+        .where((index) => !occupied.contains(index))
+        .toList();
+    if (available.isEmpty) {
+      for (int index = 0; index < ClassicRules.commonPathLength; index++) {
+        if (!ClassicRules.safeGlobalIndices.contains(index) &&
+            !occupied.contains(index)) {
+          available.add(index);
+        }
+      }
+    }
+    final List<int> oppositeSide = available
+        .where((index) => _trackDistance(index, opposite) <= 12)
+        .toList();
+    List<int> candidates = oppositeSide;
+    if (candidates.isEmpty) {
+      candidates = available;
+    }
+    final List<int> spaced = candidates.where((index) =>
+        pickups.keys.where((other) => other != current.globalIndex)
+            .every((other) => _trackDistance(index, other) >= 3)).toList();
+    if (spaced.isNotEmpty) {
+      candidates = spaced;
+    }
+    final int nextIndex = candidates[_random.nextInt(candidates.length)];
+    return <int, BoardPowerPickup>{
       ...pickups,
-      type: BoardPowerPickup(
-        type: type,
-        globalIndex: nextIndex,
-      ),
-    };
+      nextIndex: BoardPowerPickup(type: current.type, globalIndex: nextIndex),
+    }..remove(current.globalIndex);
   }
 
   LudoGameActionResult _grantImmediateBonusRoll({

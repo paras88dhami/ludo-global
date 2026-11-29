@@ -16,7 +16,7 @@ class PowerLudoState {
 
   final LudoGameState gameState;
   final Map<String, PowerInventory> inventories;
-  final Map<PowerType, BoardPowerPickup> pickups;
+  final Map<int, BoardPowerPickup> pickups;
   final Map<int, ShieldEffect> shields;
   final int turnSerial;
   final String? doubleDistancePlayerId;
@@ -43,7 +43,7 @@ class PowerLudoState {
   PowerLudoState copyWith({
     LudoGameState? gameState,
     Map<String, PowerInventory>? inventories,
-    Map<PowerType, BoardPowerPickup>? pickups,
+    Map<int, BoardPowerPickup>? pickups,
     Map<int, ShieldEffect>? shields,
     int? turnSerial,
     String? doubleDistancePlayerId,
