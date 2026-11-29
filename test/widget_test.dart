@@ -18,6 +18,8 @@ void main() {
 
     expect(find.text('NORMAL\nLUDO'), findsOneWidget);
     expect(find.text('POWER\nLUDO'), findsOneWidget);
+    expect(find.byKey(const Key('home_top_banner')), findsNothing);
+    expect(find.byKey(const Key('home_bottom_banner')), findsOneWidget);
     expect(
       find.byKey(const Key('rewarded_ad_free_button')),
       findsOneWidget,

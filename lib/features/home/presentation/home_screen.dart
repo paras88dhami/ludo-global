@@ -88,9 +88,6 @@ class HomeScreen extends StatelessWidget {
             ),
             child: Column(
               children: [
-                const HomeBannerAd(
-                  key: Key('home_top_banner'),
-                ),
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
