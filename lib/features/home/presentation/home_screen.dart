@@ -150,8 +150,8 @@ class HomeScreen extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: 18),
-                            SizedBox(
-                              height: 42,
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 42),
                               child: OutlinedButton.icon(
                                 key: const Key(
                                   'rewarded_ad_free_button',

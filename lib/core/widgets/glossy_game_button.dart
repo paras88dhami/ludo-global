@@ -67,7 +67,8 @@ class GlossyGameButton extends StatelessWidget {
                           Icon(icon, color: Colors.white, size: 20),
                           const SizedBox(width: 8),
                         ],
-                        Text(
+                        Flexible(
+                          child: Text(
                           label,
                           style: const TextStyle(
                             color: Colors.white,
@@ -81,6 +82,7 @@ class GlossyGameButton extends StatelessWidget {
                                 offset: Offset(0, 2),
                               ),
                             ],
+                          ),
                           ),
                         ),
                       ],

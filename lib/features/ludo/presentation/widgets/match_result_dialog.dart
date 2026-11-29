@@ -54,7 +54,8 @@ class _MatchResultDialogState extends State<MatchResultDialog> {
       child: Dialog(
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 26),
-        child: Container(
+        child: SingleChildScrollView(
+          child: Container(
           padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
@@ -140,6 +141,7 @@ class _MatchResultDialogState extends State<MatchResultDialog> {
                 child: const Text('Back'),
               ),
             ],
+          ),
           ),
         ),
       ),

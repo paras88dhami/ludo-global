@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/ludo_global_tokens.dart';
+import '../../../core/theme/responsive_layout.dart';
 import '../../../core/widgets/game_background.dart';
 import '../../../core/widgets/glossy_game_button.dart';
 import '../../ludo/domain/ai/ai_difficulty.dart';
@@ -75,7 +76,10 @@ class _ComputerSetupScreenState extends State<ComputerSetupScreen> {
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(LudoGlobalSpacing.md),
-            child: Column(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: ResponsiveLayout.contentMaxWidth),
+                child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
@@ -217,6 +221,8 @@ class _ComputerSetupScreenState extends State<ComputerSetupScreen> {
                       : LudoGlobalGradients.normal,
                 ),
               ],
+            ),
+              ),
             ),
           ),
         ),

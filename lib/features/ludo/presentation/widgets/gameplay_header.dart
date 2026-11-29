@@ -22,8 +22,8 @@ class GameplayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 42,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 42),
       child: Row(
         children: [
           _RoundHudButton(
@@ -66,6 +66,7 @@ class GameplayHeader extends StatelessWidget {
               ),
               child: Text(
                 badge!,
+                maxLines: 1,
                 style: TextStyle(
                   color: accentColor,
                   fontSize: 8,

@@ -32,7 +32,7 @@ class LudoModeCard extends StatelessWidget {
             LudoGlobalRadius.large,
           ),
           child: Ink(
-            height: 174,
+            height: 174 + (MediaQuery.textScalerOf(context).scale(15) - 15).clamp(0.0, 90.0) * 4,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               gradient: gradient,
@@ -97,7 +97,7 @@ class LudoModeCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 Container(
-                  height: 34,
+                  constraints: const BoxConstraints(minHeight: 34),
                   width: double.infinity,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/ludo_global_tokens.dart';
+import '../../../../core/theme/responsive_layout.dart';
 import '../../domain/entities/power_type.dart';
 import '../../domain/power/power_rules.dart';
 import 'power_icon.dart';
@@ -21,7 +22,11 @@ class PowerActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: ResponsiveLayout.boardMaxSize),
+        child: Container(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
       decoration: BoxDecoration(
         color: const Color(0xD907142A),
@@ -37,34 +42,50 @@ class PowerActionBar extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(right: 6),
-            child: Text(
-              'POWERS',
-              style: TextStyle(
-                color: LudoGlobalColors.textSecondary,
-                fontSize: 8,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.6,
-              ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final bool compact = constraints.maxWidth < 344 ||
+              MediaQuery.textScalerOf(context).scale(11) > 13;
+          const heading = Text(
+            'POWERS',
+            style: TextStyle(
+              color: LudoGlobalColors.textSecondary,
+              fontSize: 10,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.6,
             ),
-          ),
-          for (final PowerType type in PowerRules.heldPowerTypes) ...[
-            if (type != PowerRules.heldPowerTypes.first)
-              const SizedBox(width: 6),
-            Expanded(
-              child: _CompactPowerButton(
-                type: type,
-                count: counts[type] ?? 0,
-                enabled: enabledPowers.contains(type),
-                active: activePowers.contains(type),
-                onTap: () => onPowerTap(type),
+          );
+          final buttons = <Widget>[
+            for (final PowerType type in PowerRules.heldPowerTypes) ...[
+              if (type != PowerRules.heldPowerTypes.first)
+                const SizedBox(width: 6),
+              Expanded(
+                child: _CompactPowerButton(
+                  type: type,
+                  count: counts[type] ?? 0,
+                  enabled: enabledPowers.contains(type),
+                  active: activePowers.contains(type),
+                  onTap: () => onPowerTap(type),
+                  compact: compact,
+                ),
               ),
-            ),
-          ],
-        ],
+            ],
+          ];
+          if (compact) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                const SizedBox(height: 4),
+                Row(children: buttons),
+              ],
+            );
+          }
+          return Row(children: [heading, const SizedBox(width: 6), ...buttons]);
+        },
+      ),
+        ),
       ),
     );
   }
@@ -77,6 +98,7 @@ class _CompactPowerButton extends StatelessWidget {
     required this.enabled,
     required this.active,
     required this.onTap,
+    required this.compact,
   });
 
   final PowerType type;
@@ -84,6 +106,7 @@ class _CompactPowerButton extends StatelessWidget {
   final bool enabled;
   final bool active;
   final VoidCallback onTap;
+  final bool compact;
 
   Color get _color => switch (type) {
         PowerType.doubleDistance => LudoGlobalColors.red,
@@ -99,6 +122,63 @@ class _CompactPowerButton extends StatelessWidget {
         PowerType.bonusRoll => 'BONUS',
       };
 
+  Widget _content() {
+    final icon = Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    PowerIcon(type: type, size: 30),
+                    Positioned(
+                      right: -5,
+                      top: -5,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 18),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: count > 0
+                              ? LudoGlobalColors.red
+                              : const Color(0xFF33435A),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.65),
+                            width: 0.7,
+                          ),
+                        ),
+                        child: Text(
+                          '$count',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+    final label = Text(
+      active ? 'ACTIVE' : _label,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: active ? _color : Colors.white,
+        fontSize: 11,
+        fontWeight: FontWeight.w900,
+      ),
+    );
+    if (compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [icon, const SizedBox(height: 4), label],
+      );
+    }
+    return Row(
+      children: [icon, const SizedBox(width: 5), Expanded(child: label)],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool interactive = enabled && count > 0;
@@ -111,10 +191,10 @@ class _CompactPowerButton extends StatelessWidget {
         onTap: interactive ? onTap : null,
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 150),
-          opacity: interactive || active ? 1 : 0.40,
+          opacity: interactive || active ? 1 : 0.65,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            height: 46,
+            constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -138,59 +218,7 @@ class _CompactPowerButton extends StatelessWidget {
                   ),
               ],
             ),
-            child: Row(
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    PowerIcon(type: type, size: 30),
-                    Positioned(
-                      right: -5,
-                      top: -5,
-                      child: Container(
-                        constraints: const BoxConstraints(minWidth: 16),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 3,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: count > 0
-                              ? LudoGlobalColors.red
-                              : const Color(0xFF33435A),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.65),
-                            width: 0.7,
-                          ),
-                        ),
-                        child: Text(
-                          '$count',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 7,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    active ? 'ACTIVE' : _label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: active ? _color : Colors.white,
-                      fontSize: 7.5,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: _content(),
           ),
         ),
       ),
