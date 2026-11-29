@@ -263,8 +263,6 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                                 pawn!,
                               ],
                             ),
-                                  )
-                                : pawn,
                           ),
                         ),
                       ),
