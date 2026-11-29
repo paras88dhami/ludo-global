@@ -2,32 +2,133 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-/// Coordinates route controls with the presentation layer's asynchronous
-/// actions. Finish an in-flight move, but do not start another while a
-/// control request is pending. The domain engines remain independent.
+/// Serializes gameplay actions and coordinates them with navigation and the
+/// application lifecycle, without changing any domain-engine decisions.
 mixin GameplayNavigation<T extends StatefulWidget> on State<T> {
-  int _activeActions = 0;
+  late final AppLifecycleListener _lifecycleListener;
+  final Map<Timer, Completer<void>> _delays = {};
+  Timer? _autoMoveTimer;
+  Completer<void>? _foregroundSignal;
   Completer<void>? _idle;
+  VoidCallback? _pendingRestart;
+  bool _actionRunning = false;
   bool _controlsPending = false;
   bool _leaving = false;
+  bool _disposed = false;
+  bool _foreground = true;
   int _requestSequence = 0;
 
-  bool get gameplayControlsPending => _controlsPending || _leaving;
+  bool get gameplayControlsPending =>
+      _controlsPending || _leaving || _disposed || !_foreground;
+
+  bool get gameplayInputBlocked => gameplayControlsPending || _actionRunning;
 
   void resumeGameplay();
 
-  Future<void> runGameplayAction(Future<void> Function() action) async {
-    if (!mounted || gameplayControlsPending) {
+  @override
+  void initState() {
+    super.initState();
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
+    _lifecycleListener = AppLifecycleListener(onStateChange: _onLifecycle);
+  }
+
+  void _onLifecycle(AppLifecycleState state) {
+    if (_disposed || !mounted) {
       return;
     }
-    _activeActions++;
+    final bool foreground = state == AppLifecycleState.resumed;
+    if (foreground == _foreground) {
+      return;
+    }
+    setState(() => _foreground = foreground);
+    if (!foreground) {
+      cancelGameplayAutoMove();
+      return;
+    }
+    _foregroundSignal?.complete();
+    _foregroundSignal = null;
+    _resumeWhenIdle();
+  }
+
+  Future<void> _waitForForeground() async {
+    while (!_foreground && !_disposed && !_leaving) {
+      _foregroundSignal ??= Completer<void>();
+      await _foregroundSignal!.future;
+    }
+  }
+
+  /// Delays used by dice, pawn and AI actions cannot advance the match
+  /// in the background. Disposal releases every pending continuation.
+  Future<void> waitForGameplayDelay(Duration duration) async {
+    if (_disposed || _leaving) {
+      return;
+    }
+    final completion = Completer<void>();
+    late final Timer timer;
+    timer = Timer(duration, () {
+      _delays.remove(timer);
+      completion.complete();
+    });
+    _delays[timer] = completion;
+    await completion.future;
+    await _waitForForeground();
+  }
+
+  void cancelGameplayAutoMove() {
+    _autoMoveTimer?.cancel();
+    _autoMoveTimer = null;
+  }
+
+  void scheduleGameplayAutoMove(Duration duration, VoidCallback callback) {
+    cancelGameplayAutoMove();
+    if (gameplayInputBlocked || !mounted) {
+      return;
+    }
+    _autoMoveTimer = Timer(duration, () {
+      _autoMoveTimer = null;
+      if (mounted && !gameplayInputBlocked) {
+        callback();
+      }
+    });
+  }
+
+  void _resumeWhenIdle() {
+    if (!mounted || gameplayInputBlocked ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final restart = _pendingRestart;
+    _pendingRestart = null;
+    if (restart != null) {
+      restart();
+    }
+    resumeGameplay();
+  }
+
+  /// Replays requested from a winner dialog start only after the previous
+  /// action (including the AI loop) has returned.
+  void restartAfterGameplayAction(VoidCallback restart) {
+    _pendingRestart = restart;
+    _resumeWhenIdle();
+  }
+
+  Future<void> runGameplayAction(Future<void> Function() action) async {
+    if (!mounted || gameplayInputBlocked ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    cancelGameplayAutoMove();
+    setState(() => _actionRunning = true);
     try {
       await action();
     } finally {
-      _activeActions--;
-      if (_activeActions == 0) {
-        _idle?.complete();
-        _idle = null;
+      _actionRunning = false;
+      _idle?.complete();
+      _idle = null;
+      if (mounted && !_disposed && !_leaving) {
+        setState(() {});
+        _resumeWhenIdle();
       }
     }
   }
@@ -42,7 +143,8 @@ mixin GameplayNavigation<T extends StatefulWidget> on State<T> {
 
     final int request = ++_requestSequence;
     setState(() => _controlsPending = true);
-    final bool waiting = _activeActions > 0;
+    cancelGameplayAutoMove();
+    final bool waiting = _actionRunning;
     if (waiting) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(content: Text('Finishing current action…')),
@@ -52,7 +154,8 @@ mixin GameplayNavigation<T extends StatefulWidget> on State<T> {
     }
 
     try {
-      if (!mounted || _leaving || request != _requestSequence ||
+      await _waitForForeground();
+      if (!mounted || _disposed || _leaving || request != _requestSequence ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
@@ -61,9 +164,9 @@ mixin GameplayNavigation<T extends StatefulWidget> on State<T> {
       }
       await showControl();
     } finally {
-      if (mounted && !_leaving && request == _requestSequence) {
+      if (mounted && !_disposed && !_leaving && request == _requestSequence) {
         setState(() => _controlsPending = false);
-        resumeGameplay();
+        _resumeWhenIdle();
       }
     }
   }
@@ -83,7 +186,28 @@ mixin GameplayNavigation<T extends StatefulWidget> on State<T> {
       return;
     }
     _leaving = true;
+    cancelGameplayAutoMove();
+    _pendingRestart = null;
     Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _requestSequence++;
+    _lifecycleListener.dispose();
+    cancelGameplayAutoMove();
+    _pendingRestart = null;
+    for (final entry in _delays.entries) {
+      entry.key.cancel();
+      entry.value.complete();
+    }
+    _delays.clear();
+    _foregroundSignal?.complete();
+    _foregroundSignal = null;
+    _idle?.complete();
+    _idle = null;
+    super.dispose();
   }
 
   Widget guardGameplayBack({
@@ -97,7 +221,7 @@ mixin GameplayNavigation<T extends StatefulWidget> on State<T> {
           onBack();
         }
       },
-      child: child,
+      child: TickerMode(enabled: _foreground, child: child),
     );
   }
 }
