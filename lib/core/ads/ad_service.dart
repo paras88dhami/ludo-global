@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ad_free_match_credits.dart';
 import 'ad_ids.dart';
+import 'full_screen_ad_session.dart';
 
 enum RewardedAdOutcome {
   earned,
@@ -29,12 +32,13 @@ class AdService extends ChangeNotifier {
   bool _privacyOptionsRequired = false;
   bool _interstitialLoading = false;
   bool _rewardedLoading = false;
-  int _adFreeMatches = 0;
+  final AdFreeMatchCredits _credits = AdFreeMatchCredits();
+  bool _fullscreenBusy = false;
 
   bool get isInitialized => _initialized;
   bool get canShowAds => _initialized && _canRequestAds;
   bool get privacyOptionsRequired => _privacyOptionsRequired;
-  int get adFreeMatches => _adFreeMatches;
+  int get adFreeMatches => _credits.count;
 
   Future<void> initialize() async {
     if (_initializing || _initialized) {
@@ -45,7 +49,12 @@ class AdService extends ChangeNotifier {
 
     try {
       _preferences = await SharedPreferences.getInstance();
-      _adFreeMatches = _preferences?.getInt(_adFreeMatchesKey) ?? 0;
+      _credits.restore(
+        _preferences?.getInt(_adFreeMatchesKey) ?? 0,
+        (value) async {
+          await _preferences?.setInt(_adFreeMatchesKey, value);
+        },
+      );
 
       // Google recommends updating UMP consent information on each launch.
       final bool updated = await _requestConsentInfoUpdate();
@@ -262,130 +271,199 @@ class AdService extends ChangeNotifier {
     }
 
     try {
-      return await ConsentInformation.instance.canRequestAds();
+      return await ConsentInformation.instance.canRequestAds().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => false,
+      );
     } catch (_) {
       return false;
     }
   }
 
-  Future<RewardedAdOutcome> showRewardedForAdFreeMatch() async {
-    if (!await _mayRequestAds()) {
-      return RewardedAdOutcome.unavailable;
+  bool get _isForeground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  bool _claimFullscreen() {
+    if (_fullscreenBusy || !_isForeground) {
+      return false;
     }
+    _fullscreenBusy = true;
+    return true;
+  }
 
-    final RewardedAd? ad = _rewardedAd;
-    if (ad == null) {
-      unawaited(_loadRewarded());
-      return RewardedAdOutcome.unavailable;
-    }
-
-    _rewardedAd = null;
-
-    final Completer<RewardedAdOutcome> completer =
-        Completer<RewardedAdOutcome>();
-    bool rewardEarned = false;
-
-    void complete(RewardedAdOutcome outcome) {
-      if (completer.isCompleted) {
-        return;
-      }
-      completer.complete(outcome);
-      unawaited(ad.dispose());
-      unawaited(_loadRewarded());
-    }
-
-    ad.fullScreenContentCallback =
-        FullScreenContentCallback<RewardedAd>(
-      onAdDismissedFullScreenContent: (RewardedAd dismissedAd) {
-        complete(
-          rewardEarned
-              ? RewardedAdOutcome.earned
-              : RewardedAdOutcome.dismissedWithoutReward,
-        );
-      },
-      onAdFailedToShowFullScreenContent: (
-        RewardedAd failedAd,
-        AdError error,
-      ) {
-        complete(RewardedAdOutcome.unavailable);
-      },
-    );
-
+  Future<void> _disposeAd(Ad ad) async {
     try {
-      await ad.show(
-        onUserEarnedReward: (AdWithoutView ad, RewardItem reward) {
-          if (rewardEarned || completer.isCompleted) {
-            return;
-          }
-          rewardEarned = true;
-          unawaited(_grantAdFreeMatch());
-        },
-      ).timeout(const Duration(seconds: 10));
-      return await completer.future.timeout(const Duration(minutes: 2));
+      await ad.dispose();
     } catch (_) {
-      complete(rewardEarned
-          ? RewardedAdOutcome.earned
-          : RewardedAdOutcome.unavailable);
-      return completer.future;
+      // SDK cleanup must never block the game.
+    }
+  }
+
+  Future<RewardedAdOutcome> showRewardedForAdFreeMatch() async {
+    if (!_claimFullscreen()) {
+      return RewardedAdOutcome.unavailable;
+    }
+
+    FullScreenAdSession? activeSession;
+    try {
+      if (!await _mayRequestAds() || !_isForeground) {
+        return RewardedAdOutcome.unavailable;
+      }
+
+      final RewardedAd? ad = _rewardedAd;
+      if (ad == null) {
+        unawaited(_loadRewarded());
+        return RewardedAdOutcome.unavailable;
+      }
+      _rewardedAd = null;
+
+      final session = FullScreenAdSession(foreground: _isForeground);
+      activeSession = session;
+      final lifecycle = AppLifecycleListener(
+        onStateChange: (state) =>
+            session.updateForeground(state == AppLifecycleState.resumed),
+      );
+      bool rewardEarned = false;
+      RewardedAdOutcome outcome = RewardedAdOutcome.unavailable;
+
+      bool uiReturned = false;
+
+      void complete(RewardedAdOutcome result) {
+        if (!session.finish()) {
+          return;
+        }
+        outcome = result;
+        if (uiReturned) {
+          _fullscreenBusy = false;
+        }
+        unawaited(_disposeAd(ad));
+        unawaited(_loadRewarded());
+      }
+
+      ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
+        onAdShowedFullScreenContent: (_) => session.markShown(),
+        onAdDismissedFullScreenContent: (_) {
+          complete(rewardEarned
+              ? RewardedAdOutcome.earned
+              : RewardedAdOutcome.dismissedWithoutReward);
+        },
+        onAdFailedToShowFullScreenContent: (_, __) {
+          complete(RewardedAdOutcome.unavailable);
+        },
+      );
+
+      Future<void> launch() async {
+        try {
+          await ad.show(onUserEarnedReward: (_, __) {
+            if (rewardEarned || session.isTerminal) {
+              return;
+            }
+            rewardEarned = true;
+            // The SDK reward callback, not a timeout, earns exactly one credit.
+            unawaited(_credits.grant());
+          });
+        } catch (_) {
+          if (session.hasShown) {
+            session.releaseUi();
+          } else {
+            complete(RewardedAdOutcome.unavailable);
+          }
+        }
+      }
+
+      unawaited(launch());
+      try {
+        await session.uiReady;
+      } finally {
+        lifecycle.dispose();
+        uiReturned = true;
+      }
+      if (rewardEarned) {
+        return RewardedAdOutcome.earned;
+      }
+      return outcome;
+    } finally {
+      // If the UI deadline expires without native dismissal/failure, keep
+      // the lease until the SDK confirms the ad is no longer showing.
+      if (activeSession == null || activeSession.isTerminal) {
+        _fullscreenBusy = false;
+      }
     }
   }
 
   Future<void> showMatchFinishInterstitialIfNeeded() async {
-    if (!await _mayRequestAds()) {
-      // Do not spend an ad-free match when no ads may be shown.
+    if (!_claimFullscreen()) {
       return;
     }
 
-    final InterstitialAd? ad = _interstitialAd;
-    if (ad == null) {
-      unawaited(_loadInterstitial());
-      return;
-    }
-
-    // Preserve the reward until there is an actual ad to skip.
-    if (_adFreeMatches > 0) {
-      try {
-        await _consumeAdFreeMatch();
-      } catch (_) {
-        // A storage failure must not interrupt the match transition.
-      }
-      return;
-    }
-
-    _interstitialAd = null;
-
-    final Completer<void> completer = Completer<void>();
-
-    void complete() {
-      if (completer.isCompleted) {
+    FullScreenAdSession? activeSession;
+    try {
+      if (!await _mayRequestAds() || !_isForeground) {
         return;
       }
-      completer.complete();
-      unawaited(ad.dispose());
-      unawaited(_loadInterstitial());
-    }
+      final InterstitialAd? ad = _interstitialAd;
+      if (ad == null) {
+        unawaited(_loadInterstitial());
+        return;
+      }
 
-    ad.fullScreenContentCallback =
-        FullScreenContentCallback<InterstitialAd>(
-      onAdDismissedFullScreenContent: (
-        InterstitialAd dismissedAd,
-      ) {
-        complete();
-      },
-      onAdFailedToShowFullScreenContent: (
-        InterstitialAd failedAd,
-        AdError error,
-      ) {
-        complete();
-      },
-    );
+      // A reward is consumed only when there is an eligible loaded ad.
+      if (_credits.consume()) {
+        return;
+      }
 
-    try {
-      await ad.show().timeout(const Duration(seconds: 10));
-      await completer.future.timeout(const Duration(minutes: 2));
-    } catch (_) {
-      // SDK errors or a missing callback must not block the next match.
-      complete();
+      _interstitialAd = null;
+      final session = FullScreenAdSession(foreground: _isForeground);
+      activeSession = session;
+      final lifecycle = AppLifecycleListener(
+        onStateChange: (state) =>
+            session.updateForeground(state == AppLifecycleState.resumed),
+      );
+
+      bool uiReturned = false;
+
+      void complete() {
+        if (!session.finish()) {
+          return;
+        }
+        if (uiReturned) {
+          _fullscreenBusy = false;
+        }
+        unawaited(_disposeAd(ad));
+        unawaited(_loadInterstitial());
+      }
+
+      ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
+        onAdShowedFullScreenContent: (_) => session.markShown(),
+        onAdDismissedFullScreenContent: (_) => complete(),
+        onAdFailedToShowFullScreenContent: (_, __) => complete(),
+      );
+
+      Future<void> launch() async {
+        try {
+          await ad.show();
+        } catch (_) {
+          if (session.hasShown) {
+            session.releaseUi();
+          } else {
+            complete();
+          }
+        }
+      }
+
+      unawaited(launch());
+      try {
+        await session.uiReady;
+      } finally {
+        lifecycle.dispose();
+        uiReturned = true;
+      }
+    } finally {
+      if (activeSession == null || activeSession.isTerminal) {
+        _fullscreenBusy = false;
+      }
     }
   }
 
@@ -459,21 +537,4 @@ class AdService extends ChangeNotifier {
     }
   }
 
-  Future<void> _grantAdFreeMatch() async {
-    _adFreeMatches += 1;
-    try {
-      await _preferences?.setInt(_adFreeMatchesKey, _adFreeMatches);
-    } catch (_) {
-      // Keep the earned reward available in memory for this session.
-    }
-  }
-
-  Future<void> _consumeAdFreeMatch() async {
-    if (_adFreeMatches <= 0) {
-      return;
-    }
-
-    _adFreeMatches -= 1;
-    await _preferences?.setInt(_adFreeMatchesKey, _adFreeMatches);
-  }
 }
