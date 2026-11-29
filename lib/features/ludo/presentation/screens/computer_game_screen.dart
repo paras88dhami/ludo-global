@@ -18,6 +18,7 @@ import '../../domain/entities/ludo_game_event.dart';
 import '../../domain/entities/ludo_game_state.dart';
 import '../../domain/entities/ludo_player.dart';
 import '../../domain/rules/classic_rules.dart';
+import '../animations/dice_roll_animation.dart';
 import '../services/game_feedback_service.dart';
 import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
@@ -49,6 +50,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> with GameplayNa
   late LudoGameState _state;
 
   int _lastDiceValue = 1;
+  int _rollTarget = 1;
   int _fxSequence = 0;
   int _autoMoveSequence = 0;
   int? _movingTokenId;
@@ -195,24 +197,25 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> with GameplayNa
   Future<void> _performRoll({
     required bool isComputer,
   }) async {
+    final LudoGameActionResult result = _engine.rollDice(_state);
+    final LudoGameEvent diceEvent = result.events.firstWhere(
+      (event) => event.type == LudoGameEventType.diceRolled,
+    );
+
     setState(() {
       _isRolling = true;
+      _rollTarget = diceEvent.value ?? 1;
       _message = isComputer
           ? '${_state.currentPlayer.name} is rolling...'
           : 'Rolling...';
     });
 
     unawaited(_feedback.diceRoll());
-    await waitForGameplayDelay(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(DiceRollAnimation.duration);
 
     if (!mounted) {
       return;
     }
-
-    final LudoGameActionResult result = _engine.rollDice(_state);
-    final LudoGameEvent diceEvent = result.events.firstWhere(
-      (event) => event.type == LudoGameEventType.diceRolled,
-    );
 
     setState(() {
       _lastDiceValue = diceEvent.value ?? 1;
@@ -702,7 +705,7 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> with GameplayNa
                     Expanded(
                       child: GameBoardStage(
                         gameState: _state,
-                        diceValue: _lastDiceValue,
+                        diceValue: _isRolling ? _rollTarget : _lastDiceValue,
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,

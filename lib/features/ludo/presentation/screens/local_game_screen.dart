@@ -17,6 +17,7 @@ import '../../domain/entities/ludo_game_state.dart';
 import '../../domain/entities/ludo_player.dart';
 import '../../domain/entities/player_color.dart';
 import '../../domain/rules/classic_rules.dart';
+import '../animations/dice_roll_animation.dart';
 import '../services/game_feedback_service.dart';
 import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
@@ -48,6 +49,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
   late LudoGameState _state;
 
   int _lastDiceValue = 1;
+  int _rollTarget = 1;
   int _fxSequence = 0;
   int _autoMoveSequence = 0;
   int? _movingTokenId;
@@ -125,24 +127,25 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
 
     _autoMoveSequence++;
 
+    final LudoGameActionResult result = _engine.rollDice(_state);
+    final LudoGameEvent diceEvent = result.events.firstWhere(
+      (event) => event.type == LudoGameEventType.diceRolled,
+    );
+
     setState(() {
       _isRolling = true;
+      _rollTarget = diceEvent.value ?? 1;
       _message = 'Rolling...';
     });
 
     unawaited(_feedback.diceRoll());
 
-    await waitForGameplayDelay(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(DiceRollAnimation.duration);
     if (!mounted) {
       return;
     }
 
-    final LudoGameActionResult result = _engine.rollDice(_state);
     _diceEngine.recordGameEvents(result.events);
-    final LudoGameEvent diceEvent = result.events.firstWhere(
-      (event) => event.type == LudoGameEventType.diceRolled,
-    );
-
     setState(() {
       _lastDiceValue = diceEvent.value ?? 1;
       _state = result.state;
@@ -564,7 +567,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
                     Expanded(
                       child: GameBoardStage(
                         gameState: _state,
-                        diceValue: _lastDiceValue,
+                        diceValue: _isRolling ? _rollTarget : _lastDiceValue,
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,

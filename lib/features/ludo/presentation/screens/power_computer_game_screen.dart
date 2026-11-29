@@ -21,6 +21,7 @@ import '../../domain/power/power_ludo_action_result.dart';
 import '../../domain/power/power_ludo_engine.dart';
 import '../../domain/power/power_ludo_state.dart';
 import '../../domain/rules/classic_rules.dart';
+import '../animations/dice_roll_animation.dart';
 import '../services/game_feedback_service.dart';
 import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
@@ -55,6 +56,7 @@ class _PowerComputerGameScreenState
   late PowerLudoState _powerState;
 
   int _lastDiceValue = 1;
+  int _rollTarget = 1;
   int _fxSequence = 0;
   int _autoMoveSequence = 0;
   int? _movingTokenId;
@@ -191,8 +193,16 @@ class _PowerComputerGameScreenState
   }) async {
     final bool doubleArmed = _powerState.doubleDistanceArmed;
 
+    final PowerLudoActionResult result =
+        _engine.rollDice(_powerState);
+    final LudoGameEvent? diceEvent = _eventOfType(
+      result.gameEvents,
+      LudoGameEventType.diceRolled,
+    );
+
     setState(() {
       _isRolling = true;
+      _rollTarget = diceEvent?.value ?? 1;
       _message = isComputer
           ? (doubleArmed
               ? '${_state.currentPlayer.name} is rolling Double Distance...'
@@ -201,17 +211,10 @@ class _PowerComputerGameScreenState
     });
 
     unawaited(_feedback.diceRoll());
-    await waitForGameplayDelay(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(DiceRollAnimation.duration);
     if (!mounted) {
       return;
     }
-
-    final PowerLudoActionResult result =
-        _engine.rollDice(_powerState);
-    final LudoGameEvent? diceEvent = _eventOfType(
-      result.gameEvents,
-      LudoGameEventType.diceRolled,
-    );
 
     _applyRollResult(result, isComputer: isComputer);
 
@@ -450,11 +453,12 @@ class _PowerComputerGameScreenState
 
     setState(() {
       _isRolling = true;
+      _rollTarget = value;
       _message = 'Controlling dice to $value...';
     });
     unawaited(_feedback.diceControl());
     unawaited(_feedback.diceRoll());
-    await waitForGameplayDelay(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(DiceRollAnimation.duration);
 
     if (!mounted) {
       return;
@@ -558,13 +562,14 @@ class _PowerComputerGameScreenState
             final int value = decision.diceValue ?? 6;
             setState(() {
               _isRolling = true;
+              _rollTarget = value;
               _message =
                   '$computerName used Dice Control: $value.';
             });
             unawaited(_feedback.diceControl());
             unawaited(_feedback.diceRoll());
             await waitForGameplayDelay(
-              const Duration(milliseconds: 650),
+              DiceRollAnimation.duration,
             );
             if (!mounted) {
               break;
@@ -965,7 +970,7 @@ class _PowerComputerGameScreenState
                     Expanded(
                       child: GameBoardStage(
                         gameState: _state,
-                        diceValue: _lastDiceValue,
+                        diceValue: _isRolling ? _rollTarget : _lastDiceValue,
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,

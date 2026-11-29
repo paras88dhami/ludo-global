@@ -18,6 +18,7 @@ import '../../domain/power/power_ludo_action_result.dart';
 import '../../domain/power/power_ludo_engine.dart';
 import '../../domain/power/power_ludo_state.dart';
 import '../../domain/rules/classic_rules.dart';
+import '../animations/dice_roll_animation.dart';
 import '../services/game_feedback_service.dart';
 import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
@@ -49,6 +50,7 @@ class _PowerLocalGameScreenState
   late PowerLudoState _powerState;
 
   int _lastDiceValue = 1;
+  int _rollTarget = 1;
   int _fxSequence = 0;
   int _autoMoveSequence = 0;
   int? _movingTokenId;
@@ -128,24 +130,25 @@ class _PowerLocalGameScreenState
     final bool doubleArmed = _powerState.doubleDistanceArmed;
     _autoMoveSequence++;
 
-    setState(() {
-      _isRolling = true;
-      _message = doubleArmed ? 'Rolling Double Distance...' : 'Rolling...';
-    });
-
-    unawaited(_feedback.diceRoll());
-    await waitForGameplayDelay(const Duration(milliseconds: 650));
-
-    if (!mounted) {
-      return;
-    }
-
     final PowerLudoActionResult result =
         _engine.rollDice(_powerState);
     final LudoGameEvent? diceEvent = _eventOfType(
       result.gameEvents,
       LudoGameEventType.diceRolled,
     );
+
+    setState(() {
+      _isRolling = true;
+      _rollTarget = diceEvent?.value ?? 1;
+      _message = doubleArmed ? 'Rolling Double Distance...' : 'Rolling...';
+    });
+
+    unawaited(_feedback.diceRoll());
+    await waitForGameplayDelay(DiceRollAnimation.duration);
+
+    if (!mounted) {
+      return;
+    }
 
     _applyActionResult(
       result,
@@ -235,12 +238,13 @@ class _PowerLocalGameScreenState
 
     setState(() {
       _isRolling = true;
+      _rollTarget = value;
       _message = 'Dice Control: $value';
     });
 
     unawaited(_feedback.diceControl());
     unawaited(_feedback.diceRoll());
-    await waitForGameplayDelay(const Duration(milliseconds: 650));
+    await waitForGameplayDelay(DiceRollAnimation.duration);
 
     if (!mounted) {
       return;
@@ -835,7 +839,7 @@ class _PowerLocalGameScreenState
                     Expanded(
                       child: GameBoardStage(
                         gameState: _state,
-                        diceValue: _lastDiceValue,
+                        diceValue: _isRolling ? _rollTarget : _lastDiceValue,
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,

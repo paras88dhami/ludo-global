@@ -181,10 +181,11 @@ class GameBoardStage extends StatelessWidget {
     if (active) {
       result.add(
         Positioned(
+          key: ValueKey<String>('dice-$playerId'),
           left: diceX,
           top: diceY,
           child: PlayerDiceSlot(
-            showRollCue: !moveInProgress &&
+            showRollCue: !diceRolling && !moveInProgress &&
                 gameState.phase == GamePhase.waitingForRoll,
             value: diceValue,
             rolling: diceRolling,
