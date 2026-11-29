@@ -116,13 +116,15 @@ class LudoBoard extends StatelessWidget {
     bool collecting = false,
   }) {
     final position = LudoBoardMap.commonPath[index];
+    final double markerSize = cell * 0.80;
+    final double inset = (cell - markerSize) / 2;
     return Positioned(
       key: key,
-      left: (position.column + 0.19) * cell,
-      top: (position.row + 0.19) * cell,
+      left: position.column * cell + inset,
+      top: position.row * cell + inset,
       child: PowerPickupMarker(
         type: type,
-        size: cell * 0.62,
+        size: markerSize,
         collecting: collecting,
       ),
     );
