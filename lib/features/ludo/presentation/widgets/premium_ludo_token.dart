@@ -50,7 +50,7 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
 
   late final AnimationController _selectionController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 540),
+    duration: const Duration(milliseconds: 320),
   );
   late final Animation<double> _selectionScale =
       Tween<double>(begin: 1.0, end: 1.08)

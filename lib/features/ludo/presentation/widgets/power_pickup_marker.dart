@@ -24,7 +24,7 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1500),
+    duration: const Duration(milliseconds: 1150),
   );
 
   Color get _glowColor => switch (widget.type) {
@@ -59,8 +59,8 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
 
     return IgnorePointer(
       child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0.62, end: 1),
-        duration: const Duration(milliseconds: 320),
+        tween: Tween<double>(begin: 0.54, end: 1),
+        duration: const Duration(milliseconds: 380),
         curve: Curves.easeOutBack,
         child: AnimatedBuilder(
           animation: _controller,
@@ -69,16 +69,16 @@ class _PowerPickupMarkerState extends State<PowerPickupMarker>
             final double wave =
                 (math.sin(_controller.value * math.pi * 2) + 1) / 2;
             return Transform.translate(
-              offset: Offset(0, -widget.size * (0.025 + wave * 0.035)),
+              offset: Offset(0, -widget.size * (0.025 + wave * 0.18)),
               child: Transform.scale(
-                scale: 0.96 + wave * 0.07,
+                scale: 0.96 + wave * 0.13,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: _glowColor.withValues(alpha: 0.18 + wave * 0.20),
-                        blurRadius: widget.size * (0.18 + wave * 0.17),
+                        color: _glowColor.withValues(alpha: 0.25 + wave * 0.30),
+                        blurRadius: widget.size * (0.25 + wave * 0.25),
                       ),
                     ],
                   ),
