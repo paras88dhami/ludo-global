@@ -27,37 +27,6 @@ class MainActivity : FlutterActivity() {
                         null
                     )
                 }
-            } else if (call.method == "openFeedback") {
-                val formUrl = call.argument<String>("formUrl").orEmpty()
-                val formUri = Uri.parse(formUrl)
-                val isGoogleForm = formUri.scheme == "https" &&
-                    (formUri.host == "forms.gle" ||
-                        (formUri.host == "docs.google.com" &&
-                            formUri.path.orEmpty().startsWith("/forms/")))
-
-                if (isGoogleForm) {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, formUri))
-                        result.success(null)
-                        return@setMethodCallHandler
-                    } catch (_: Exception) {
-                        // Fall back to email if a browser is unavailable.
-                    }
-                }
-
-                try {
-                    val emailUri = Uri.parse(
-                        "mailto:parasparepsd@gmail.com?subject=Ludo%20Global%20Feedback"
-                    )
-                    startActivity(Intent(Intent.ACTION_SENDTO, emailUri))
-                    result.success(null)
-                } catch (error: Exception) {
-                    result.error(
-                        "FEEDBACK_UNAVAILABLE",
-                        "Could not open the feedback form or email app.",
-                        null
-                    )
-                }
             } else {
                 result.notImplemented()
             }
