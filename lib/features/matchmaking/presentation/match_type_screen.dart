@@ -35,16 +35,6 @@ class MatchTypeScreen extends StatelessWidget {
     );
   }
 
-  void _showPlanned(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '$feature is planned after the offline game engine is complete.',
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -78,7 +68,6 @@ class MatchTypeScreen extends StatelessWidget {
                               Color(0xFFEA6B16),
                             ],
                           ),
-                          badge: 'READY',
                           onTap: () => _openLocal(context),
                         ),
                         const SizedBox(height: 12),
@@ -92,55 +81,7 @@ class MatchTypeScreen extends StatelessWidget {
                               Color(0xFF5628CE),
                             ],
                           ),
-                          badge: 'READY',
                           onTap: () => _openComputer(context),
-                        ),
-                        const SizedBox(height: 12),
-                        _MatchTypeCard(
-                          icon: Icons.public_rounded,
-                          title: 'Online Match',
-                          subtitle:
-                              'Match with players around the world',
-                          gradient: LudoGlobalGradients.normal,
-                          badge: 'LATER',
-                          onTap: () => _showPlanned(
-                            context,
-                            'Online Match',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        _MatchTypeCard(
-                          icon: Icons.lock_rounded,
-                          title: 'Private Room',
-                          subtitle: 'Create or join with a room code',
-                          gradient: const LinearGradient(
-                            colors: [
-                              Color(0xFFC13CFF),
-                              Color(0xFF7137E7),
-                            ],
-                          ),
-                          badge: 'LATER',
-                          onTap: () => _showPlanned(
-                            context,
-                            'Private Room',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        _MatchTypeCard(
-                          icon: Icons.groups_rounded,
-                          title: 'Play with Friends',
-                          subtitle: 'Invite friends and play together',
-                          gradient: const LinearGradient(
-                            colors: [
-                              Color(0xFF19C6D7),
-                              Color(0xFF087DCB),
-                            ],
-                          ),
-                          badge: 'LATER',
-                          onTap: () => _showPlanned(
-                            context,
-                            'Play with Friends',
-                          ),
                         ),
                       ],
                     ),
@@ -206,7 +147,6 @@ class _MatchTypeCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.gradient,
-    required this.badge,
     required this.onTap,
   });
 
@@ -214,7 +154,6 @@ class _MatchTypeCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final Gradient gradient;
-  final String badge;
   final VoidCallback onTap;
 
   @override
@@ -279,19 +218,15 @@ class _MatchTypeCard extends StatelessWidget {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: badge == 'READY'
-                      ? LudoGlobalColors.green.withValues(alpha: 0.18)
-                      : Colors.white.withValues(alpha: 0.07),
+                  color: LudoGlobalColors.green.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(
                     LudoGlobalRadius.pill,
                   ),
                 ),
-                child: Text(
-                  badge,
+                child: const Text(
+                  'READY',
                   style: TextStyle(
-                    color: badge == 'READY'
-                        ? LudoGlobalColors.green
-                        : LudoGlobalColors.textSecondary,
+                    color: LudoGlobalColors.green,
                     fontSize: 9,
                     fontWeight: FontWeight.w900,
                   ),
