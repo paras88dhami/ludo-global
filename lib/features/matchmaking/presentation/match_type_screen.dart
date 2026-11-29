@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/ads/home_banner_ad.dart';
 import '../../../core/theme/ludo_global_tokens.dart';
+import '../../../core/theme/responsive_layout.dart';
 import '../../../core/widgets/game_background.dart';
 import '../../../core/widgets/game_icon_tile.dart';
 import '../../ludo/domain/entities/game_config.dart';
@@ -52,7 +53,10 @@ class MatchTypeScreen extends StatelessWidget {
                       top: LudoGlobalSpacing.md,
                       bottom: LudoGlobalSpacing.sm,
                     ),
-                    child: Column(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: ResponsiveLayout.contentMaxWidth),
+                        child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _Header(modeName: _modeName),
@@ -84,6 +88,8 @@ class MatchTypeScreen extends StatelessWidget {
                           onTap: () => _openComputer(context),
                         ),
                       ],
+                    ),
+                      ),
                     ),
                   ),
                 ),

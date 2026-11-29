@@ -1,6 +1,6 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+
+import '../../../../core/theme/responsive_layout.dart';
 
 import '../../domain/entities/game_phase.dart';
 import '../../domain/entities/ludo_game_state.dart';
@@ -39,13 +39,13 @@ class GameBoardStage extends StatelessWidget {
         final double width = constraints.maxWidth;
         final double height = constraints.maxHeight;
 
-        // Keep the whole gameplay scene on one screen. The board is centered
-        // inside the available stage and scales down only when vertical space
-        // is tighter (small phones / Power mode).
-        final double boardSize = math.min(
-          width * 0.985,
-          height / 1.30,
+        final double boardSize = ResponsiveLayout.boardSize(
+          width: width,
+          height: height,
         );
+        if (boardSize <= 0) {
+          return const SizedBox.shrink();
+        }
         final double boardLeft = (width - boardSize) / 2;
         final double boardTop = (height - boardSize) / 2;
         final double cell = boardSize / 15;
@@ -148,7 +148,7 @@ class GameBoardStage extends StatelessWidget {
         ? boardTop - avatarSize - cell * 0.28
         : boardTop + boardSize + cell * 0.22;
 
-    final double diceWidth = diceSize * 1.18;
+    final double diceWidth = diceSize * 1.20;
     final double diceX = alignRight
         ? avatarX - diceWidth - hudGap
         : avatarX + avatarSize + hudGap;
