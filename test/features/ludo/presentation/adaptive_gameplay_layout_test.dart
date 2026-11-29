@@ -107,7 +107,9 @@ void main() {
             ),
           );
           expect(board.height, greaterThan(stage.height * 0.7));
-          expect(board.center, stage.center);
+          // Fractional logical pixels can differ by floating-point rounding.
+          expect(board.center.dx, closeTo(stage.center.dx, 0.01));
+          expect(board.center.dy, closeTo(stage.center.dy, 0.01));
 
           for (final Finder finder in <Finder>[
             find.byType(PlayerGamePanel),
