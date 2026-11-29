@@ -19,6 +19,7 @@ import '../../domain/power/power_ludo_engine.dart';
 import '../../domain/power/power_ludo_state.dart';
 import '../../domain/rules/classic_rules.dart';
 import '../services/game_feedback_service.dart';
+import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
 import '../widgets/game_fx_overlay.dart';
 import '../widgets/gameplay_header.dart';
@@ -40,7 +41,7 @@ class PowerLocalGameScreen extends StatefulWidget {
 }
 
 class _PowerLocalGameScreenState
-    extends State<PowerLocalGameScreen> {
+    extends State<PowerLocalGameScreen> with GameplayNavigation<PowerLocalGameScreen> {
   final PowerLudoEngine _engine = PowerLudoEngine();
   final Map<int, int> _visualPathOverrides = <int, int>{};
 
@@ -92,6 +93,7 @@ class _PowerLocalGameScreenState
   }
 
   void _resetGame() {
+    _autoMoveSequence++;
     _powerState = _engine.createGame(
       config: LudoGameConfig(
         mode: LudoGameMode.power,
@@ -293,14 +295,14 @@ class _PowerLocalGameScreenState
     }
   }
 
-  void _onPowerTap(PowerType type) {
+  Future<void> _onPowerTap(PowerType type) async {
     switch (type) {
       case PowerType.doubleDistance:
         _useDoubleDistance();
       case PowerType.shield:
-        unawaited(_useShield());
+        await _useShield();
       case PowerType.diceControl:
-        unawaited(_useDiceControl());
+        await _useDiceControl();
       case PowerType.bonusRoll:
         _showRuleMessage(
           'Bonus Roll activates automatically when you land on it.',
@@ -315,11 +317,16 @@ class _PowerLocalGameScreenState
     }
 
     _autoMoveSequence++;
-    unawaited(_moveToken(tokenId));
+    unawaited(runGameplayAction(() => _moveToken(tokenId)));
+  }
+
+  @override
+  void resumeGameplay() {
+    _scheduleSingleLegalAutoMove();
   }
 
   void _scheduleSingleLegalAutoMove() {
-    if (!ClassicRules.autoMoveSingleLegalToken ||
+    if (!mounted || gameplayControlsPending || !ClassicRules.autoMoveSingleLegalToken ||
         _state.phase != GamePhase.selectingToken ||
         _state.movableTokenIds.length != 1 ||
         _isBusy) {
@@ -334,6 +341,7 @@ class _PowerLocalGameScreenState
       () {
         if (!mounted ||
             sequence != _autoMoveSequence ||
+            gameplayControlsPending ||
             _isBusy ||
             _state.phase != GamePhase.selectingToken ||
             _state.movableTokenIds.length != 1 ||
@@ -341,7 +349,7 @@ class _PowerLocalGameScreenState
           return;
         }
 
-        unawaited(_moveToken(tokenId));
+        unawaited(runGameplayAction(() => _moveToken(tokenId)));
       },
     );
   }
@@ -701,6 +709,7 @@ class _PowerLocalGameScreenState
   }
 
   Future<void> _showWinner() async {
+    cancelPendingGameplayControl();
     final String winner = _winnerName(_state);
 
     final bool? replay = await showDialog<bool>(
@@ -722,16 +731,14 @@ class _PowerLocalGameScreenState
     if (replay == true) {
       setState(_resetGame);
     } else if (replay == false) {
-      Navigator.of(context).pop();
+      leaveGameplay();
     }
   }
 
-  Future<void> _openGameMenu() async {
-    if (_isBusy) {
-      return;
-    }
+  Future<void> _openGameMenu() => requestGameplayControl(_showGameMenu);
 
-    await showModalBottomSheet<void>(
+  Future<void> _showGameMenu() async {
+    final String? action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: LudoGlobalColors.surface,
       showDragHandle: true,
@@ -781,10 +788,7 @@ class _PowerLocalGameScreenState
                     ListTile(
                       leading: const Icon(Icons.restart_alt_rounded),
                       title: const Text('Restart Match'),
-                      onTap: () async {
-                        Navigator.of(sheetContext).pop();
-                        await _confirmRestart();
-                      },
+                      onTap: () => Navigator.of(sheetContext).pop('restart'),
                     ),
                     ListTile(
                       leading: const Icon(
@@ -797,10 +801,7 @@ class _PowerLocalGameScreenState
                           color: LudoGlobalColors.red,
                         ),
                       ),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _confirmQuit();
-                      },
+                      onTap: () => Navigator.of(sheetContext).pop('quit'),
                     ),
                   ],
                 ),
@@ -810,6 +811,14 @@ class _PowerLocalGameScreenState
         );
       },
     );
+    if (!mounted) {
+      return;
+    }
+    if (action == 'restart') {
+      await _confirmRestart();
+    } else if (action == 'quit') {
+      await _showQuitConfirmation();
+    }
   }
 
   Future<void> _confirmRestart() async {
@@ -843,10 +852,10 @@ class _PowerLocalGameScreenState
     }
   }
 
-  Future<void> _confirmQuit() async {
-    if (_isBusy) {
-      return;
-    }
+  Future<void> _confirmQuit() =>
+      requestGameplayControl(_showQuitConfirmation);
+
+  Future<void> _showQuitConfirmation() async {
 
     final bool quit = await showDialog<bool>(
           context: context,
@@ -874,13 +883,15 @@ class _PowerLocalGameScreenState
         false;
 
     if (quit && mounted) {
-      Navigator.of(context).pop();
+      leaveGameplay();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return guardGameplayBack(
+      onBack: _confirmQuit,
+      child: Scaffold(
       body: Stack(
         children: [
           GameBackground(
@@ -906,12 +917,12 @@ class _PowerLocalGameScreenState
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,
-                        diceEnabled: _canRoll,
-                        onRoll: () => unawaited(_rollDice()),
+                        diceEnabled: _canRoll && !gameplayControlsPending,
+                        onRoll: () => unawaited(runGameplayAction(_rollDice)),
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds: _isBusy
+                          movableTokenIds: _isBusy || gameplayControlsPending
                               ? const <int>{}
                               : _state.movableTokenIds.toSet(),
                           visualPathOverrides: _visualPathOverrides,
@@ -932,9 +943,12 @@ class _PowerLocalGameScreenState
                     const SizedBox(height: 8),
                     PowerActionBar(
                       counts: _powerCounts,
-                      enabledPowers: _enabledPowers,
+                      enabledPowers: gameplayControlsPending
+                          ? const <PowerType>{}
+                          : _enabledPowers,
                       activePowers: _activePowers,
-                      onPowerTap: _onPowerTap,
+                      onPowerTap: (type) =>
+                          unawaited(runGameplayAction(() => _onPowerTap(type))),
                     ),
                   ],
                 ),
@@ -947,6 +961,7 @@ class _PowerLocalGameScreenState
             label: _fxLabel,
           ),
         ],
+      ),
       ),
     );
   }

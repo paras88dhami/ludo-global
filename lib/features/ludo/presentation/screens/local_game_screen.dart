@@ -18,6 +18,7 @@ import '../../domain/entities/ludo_player.dart';
 import '../../domain/entities/player_color.dart';
 import '../../domain/rules/classic_rules.dart';
 import '../services/game_feedback_service.dart';
+import '../services/gameplay_navigation.dart';
 import '../widgets/game_board_stage.dart';
 import '../widgets/game_fx_overlay.dart';
 import '../widgets/gameplay_header.dart';
@@ -38,7 +39,7 @@ class LocalGameScreen extends StatefulWidget {
   State<LocalGameScreen> createState() => _LocalGameScreenState();
 }
 
-class _LocalGameScreenState extends State<LocalGameScreen> {
+class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigation<LocalGameScreen> {
   late final CompetitiveDiceEngine _diceEngine;
   late final LudoGameEngine _engine;
   final Map<int, int> _visualPathOverrides = <int, int>{};
@@ -90,6 +91,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
   }
 
   void _resetGame() {
+    _autoMoveSequence++;
     _diceEngine.reset();
     _state = _engine.createGame(
       config: LudoGameConfig(
@@ -156,11 +158,16 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
     }
 
     _autoMoveSequence++;
-    unawaited(_moveToken(tokenId));
+    unawaited(runGameplayAction(() => _moveToken(tokenId)));
+  }
+
+  @override
+  void resumeGameplay() {
+    _scheduleSingleLegalAutoMove();
   }
 
   void _scheduleSingleLegalAutoMove() {
-    if (!ClassicRules.autoMoveSingleLegalToken ||
+    if (!mounted || gameplayControlsPending || !ClassicRules.autoMoveSingleLegalToken ||
         _state.phase != GamePhase.selectingToken ||
         _state.movableTokenIds.length != 1 ||
         _isBusy) {
@@ -175,6 +182,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
       () {
         if (!mounted ||
             sequence != _autoMoveSequence ||
+            gameplayControlsPending ||
             _isBusy ||
             _state.phase != GamePhase.selectingToken ||
             _state.movableTokenIds.length != 1 ||
@@ -182,7 +190,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
           return;
         }
 
-        unawaited(_moveToken(tokenId));
+        unawaited(runGameplayAction(() => _moveToken(tokenId)));
       },
     );
   }
@@ -423,6 +431,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
   }
 
   Future<void> _showWinner() async {
+    cancelPendingGameplayControl();
     final String winner = _winnerName(_state);
 
     final bool? replay = await showDialog<bool>(
@@ -444,16 +453,14 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
     if (replay == true) {
       setState(_resetGame);
     } else if (replay == false) {
-      Navigator.of(context).pop();
+      leaveGameplay();
     }
   }
 
-  Future<void> _openGameMenu() async {
-    if (_isBusy) {
-      return;
-    }
+  Future<void> _openGameMenu() => requestGameplayControl(_showGameMenu);
 
-    await showModalBottomSheet<void>(
+  Future<void> _showGameMenu() async {
+    final String? action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: LudoGlobalColors.surface,
       showDragHandle: true,
@@ -507,10 +514,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
                     ListTile(
                       leading: const Icon(Icons.restart_alt_rounded),
                       title: const Text('Restart Match'),
-                      onTap: () async {
-                        Navigator.of(sheetContext).pop();
-                        await _confirmRestart();
-                      },
+                      onTap: () => Navigator.of(sheetContext).pop('restart'),
                     ),
                     ListTile(
                       leading: const Icon(
@@ -523,10 +527,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
                           color: LudoGlobalColors.red,
                         ),
                       ),
-                      onTap: () {
-                        Navigator.of(sheetContext).pop();
-                        _confirmQuit();
-                      },
+                      onTap: () => Navigator.of(sheetContext).pop('quit'),
                     ),
                   ],
                 ),
@@ -536,6 +537,14 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
         );
       },
     );
+    if (!mounted) {
+      return;
+    }
+    if (action == 'restart') {
+      await _confirmRestart();
+    } else if (action == 'quit') {
+      await _showQuitConfirmation();
+    }
   }
 
   Future<void> _confirmRestart() async {
@@ -570,10 +579,10 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
     }
   }
 
-  Future<void> _confirmQuit() async {
-    if (_isBusy) {
-      return;
-    }
+  Future<void> _confirmQuit() =>
+      requestGameplayControl(_showQuitConfirmation);
+
+  Future<void> _showQuitConfirmation() async {
 
     final bool quit = await showDialog<bool>(
           context: context,
@@ -601,7 +610,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
         false;
 
     if (quit && mounted) {
-      Navigator.of(context).pop();
+      leaveGameplay();
     }
   }
 
@@ -623,7 +632,9 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
         _state.phase == GamePhase.waitingForRoll &&
         !_state.isGameOver;
 
-    return Scaffold(
+    return guardGameplayBack(
+      onBack: _confirmQuit,
+      child: Scaffold(
       body: Stack(
         children: [
           GameBackground(
@@ -650,12 +661,12 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
                         diceRolling: _isRolling,
                         moveInProgress: _isMoving,
                         turnAnnouncement: _message,
-                        diceEnabled: canRoll,
-                        onRoll: () => unawaited(_rollDice()),
+                        diceEnabled: canRoll && !gameplayControlsPending,
+                        onRoll: () => unawaited(runGameplayAction(_rollDice)),
                         board: LudoBoard(
                           gameState: _state,
                           activePlayerCount: _state.players.length,
-                          movableTokenIds: _isBusy
+                          movableTokenIds: _isBusy || gameplayControlsPending
                               ? const <int>{}
                               : _state.movableTokenIds.toSet(),
                           visualPathOverrides: _visualPathOverrides,
@@ -677,6 +688,7 @@ class _LocalGameScreenState extends State<LocalGameScreen> {
             label: _fxLabel,
           ),
         ],
+      ),
       ),
     );
   }
