@@ -52,16 +52,16 @@ void main() {
     final help = find.byKey(const Key('how_to_play_button'));
     await tester.ensureVisible(help);
     await tester.tap(help);
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
 
     expect(find.byKey(const Key('normal_rules_list')), findsOneWidget);
     expect(find.text('Roll a six to leave base'), findsOneWidget);
     await tester.tap(find.text('Power Ludo'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
     expect(find.byKey(const Key('power_rules_list')), findsOneWidget);
     expect(find.text('Collect powers'), findsOneWidget);
     await tester.tap(find.text('Got it!'));
-    await tester.pumpAndSettle();
+    await _pumpUi(tester);
     expect(find.byKey(const Key('power_rules_list')), findsNothing);
   });
 
