@@ -75,7 +75,7 @@ class PowerActionBar extends StatelessWidget {
                         if (j > i) const SizedBox(width: 4),
                         Expanded(
                           child: _powerButton(
-                            PowerRules.heldPowerTypes[j],
+                            PowerRules.heldPowerTypes.elementAt(j),
                             compact: true,
                           ),
                         ),
