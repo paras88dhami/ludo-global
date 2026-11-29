@@ -18,7 +18,8 @@ class DiceCubePainter extends CustomPainter {
   // The cube spans -1 to 1. A radius of 0.28 is 14% of its full width.
   static const double _cornerRadius = 0.28;
   static const double _core = 1 - _cornerRadius;
-  static const double _cameraTilt = -0.28;
+  static const double _rollingCameraTilt = -0.28;
+  static const double _cameraTransition = 0.10;
   static const double _cameraDistance = 7;
   static const List<double> _grid = <double>[
     -1, -0.93, -0.86, -0.79, -_core,
@@ -57,7 +58,12 @@ class DiceCubePainter extends CustomPainter {
   static final _Mesh _mesh = _buildMesh();
   static final Rect _restBounds = _projectedBounds(
     _mesh.vertices.map((_MeshVertex vertex) {
-      return _projectUnit(vertex.position.rotateX(_cameraTilt));
+      return _projectUnit(vertex.position);
+    }),
+  );
+  static final Rect _rollingBounds = _projectedBounds(
+    _mesh.vertices.map((_MeshVertex vertex) {
+      return _projectUnit(vertex.position.rotateX(_rollingCameraTilt));
     }),
   );
   static final _Vector _light = const _Vector(-0.40, -0.52, 0.75).unit();
@@ -117,6 +123,14 @@ class DiceCubePainter extends CustomPainter {
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
+  // Keep the existing rolling camera between the short launch and
+  // landing transitions. Both endpoints use a straight, front-facing view.
+  static double _cameraBlend(double progress) {
+    final double distance = math.min(progress, 1 - progress);
+    final double t = (distance / _cameraTransition).clamp(0.0, 1.0).toDouble();
+    return t * t * (3 - 2 * t);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) {
@@ -126,8 +140,13 @@ class DiceCubePainter extends CustomPainter {
     final double extent = size.shortestSide;
     final double half = extent * 0.315;
     final double centerX = size.width / 2 + pose.horizontal * extent;
-    // A fixed baseline centers the resting die and leaves room for its shadow.
-    final double groundY = size.height / 2 + _restBounds.height * half / 2;
+    final double cameraBlend = _cameraBlend(animation.value);
+    final double cameraTilt = _rollingCameraTilt * cameraBlend;
+    // Blend the baseline together with the camera so the resting die is
+    // centered and the original rolling ground contact is preserved.
+    final double referenceHeight = _restBounds.height +
+        (_rollingBounds.height - _restBounds.height) * cameraBlend;
+    final double groundY = size.height / 2 + referenceHeight * half / 2;
 
     // Rotate the basis once. Every point and normal then uses the same
     // transform, including the pips and the curved corner geometry.
@@ -135,7 +154,7 @@ class DiceCubePainter extends CustomPainter {
         .rotateX(pose.x)
         .rotateY(pose.y)
         .rotateZ(pose.z)
-        .rotateX(_cameraTilt);
+        .rotateX(cameraTilt);
 
     final _Vector axisX = rotateBasis(const _Vector(1, 0, 0));
     final _Vector axisY = rotateBasis(const _Vector(0, 1, 0));
