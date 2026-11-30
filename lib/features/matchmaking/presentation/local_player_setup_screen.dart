@@ -52,6 +52,14 @@ class _LocalPlayerSetupScreenState extends State<LocalPlayerSetupScreen> {
     ),
   ];
 
+  // Match the engine's opposite-corner assignment for two players.
+  _PlayerVisual _visualForPlayer(int index) {
+    if (_playerCount == 2 && index == 1) {
+      return _visuals[2];
+    }
+    return _visuals[index];
+  }
+
   @override
   void dispose() {
     for (final TextEditingController controller in _controllers) {
@@ -167,7 +175,7 @@ class _LocalPlayerSetupScreenState extends State<LocalPlayerSetupScreen> {
                   _PlayerNameField(
                     number: index + 1,
                     controller: _controllers[index],
-                    visual: _visuals[index],
+                    visual: _visualForPlayer(index),
                   ),
                   if (index != _playerCount - 1)
                     const SizedBox(height: 12),
