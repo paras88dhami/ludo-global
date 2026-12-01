@@ -549,7 +549,6 @@ class _LocalGameScreenState extends State<LocalGameScreen> with GameplayNavigati
       body: Stack(
         children: [
           GameBackground(
-            referencePurple: true,
             child: SafeArea(
               child: ResponsiveGameplayLayout(
                 headerBuilder: (landscape) => GameplayHeader(
