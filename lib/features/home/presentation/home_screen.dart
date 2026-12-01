@@ -7,8 +7,8 @@ import '../../../core/theme/ludo_global_tokens.dart';
 import '../../../core/widgets/game_background.dart';
 import '../../ludo/domain/entities/game_config.dart';
 import '../../matchmaking/presentation/match_type_screen.dart';
-import 'widgets/how_to_play_sheet.dart';
 import 'widgets/home_settings_sheet.dart';
+import 'widgets/how_to_play_sheet.dart';
 import 'widgets/ludo_mode_card.dart';
 
 class HomeScreen extends StatelessWidget {
