@@ -689,7 +689,6 @@ class _ComputerGameScreenState extends State<ComputerGameScreen> with GameplayNa
       body: Stack(
         children: [
           GameBackground(
-            referencePurple: true,
             child: SafeArea(
               child: ResponsiveGameplayLayout(
                 headerBuilder: (landscape) => GameplayHeader(

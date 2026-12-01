@@ -953,7 +953,6 @@ class _PowerComputerGameScreenState
       body: Stack(
         children: [
           GameBackground(
-            referencePurple: true,
             child: SafeArea(
               child: ResponsiveGameplayLayout(
                 headerBuilder: (landscape) => GameplayHeader(

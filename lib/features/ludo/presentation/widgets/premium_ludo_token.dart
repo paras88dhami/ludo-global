@@ -41,8 +41,6 @@ class PremiumLudoToken extends StatefulWidget {
 
 class _PremiumLudoTokenState extends State<PremiumLudoToken>
     with TickerProviderStateMixin {
-  static const double _pawnHeightScale = 1.10;
-
   late final AnimationController _motionController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 155),
@@ -255,10 +253,7 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                       offset: Offset(shake, hop + widget.size * 0.08),
                       child: Transform.scale(
                         scaleX: captureScale / squash * screenPop,
-                        scaleY: captureScale *
-                            squash *
-                            screenPop *
-                            _pawnHeightScale,
+                        scaleY: captureScale * squash * screenPop * 1.08,
                         alignment: Alignment.bottomCenter,
                         child: SizedBox(
                           width: widget.size * 1.92,
