@@ -8,6 +8,7 @@ import '../../../core/widgets/game_background.dart';
 import '../../ludo/domain/entities/game_config.dart';
 import '../../matchmaking/presentation/match_type_screen.dart';
 import 'widgets/how_to_play_sheet.dart';
+import 'widgets/home_settings_sheet.dart';
 import 'widgets/ludo_mode_card.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -102,7 +103,26 @@ class HomeScreen extends StatelessWidget {
                         child: Column(
                           children: [
                             const SizedBox(height: 4),
-                            const _HomeLogo(),
+                            Stack(
+                              alignment: Alignment.topCenter,
+                              children: [
+                                const SizedBox(
+                                  width: double.infinity,
+                                  child: _HomeLogo(),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: IconButton(
+                                    key: const Key('home_settings_button'),
+                                    tooltip: 'Settings',
+                                    icon: const Icon(Icons.settings_rounded),
+                                    onPressed: () =>
+                                        HomeSettingsSheet.show(context),
+                                  ),
+                                ),
+                              ],
+                            ),
                             const SizedBox(height: 22),
                             Text(
                               'CHOOSE GAME MODE',
