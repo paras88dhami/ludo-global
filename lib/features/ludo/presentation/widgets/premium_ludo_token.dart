@@ -253,7 +253,7 @@ class _PremiumLudoTokenState extends State<PremiumLudoToken>
                       offset: Offset(shake, hop + widget.size * 0.08),
                       child: Transform.scale(
                         scaleX: captureScale / squash * screenPop,
-                        scaleY: captureScale * squash * screenPop,
+                        scaleY: captureScale * squash * screenPop * 1.05,
                         alignment: Alignment.bottomCenter,
                         child: SizedBox(
                           width: widget.size * 1.92,
