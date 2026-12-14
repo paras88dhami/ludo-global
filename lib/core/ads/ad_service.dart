@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ad_diagnostics.dart';
 import 'ad_free_match_credits.dart';
 import 'ad_ids.dart';
 import 'full_screen_ad_session.dart';
@@ -15,7 +16,7 @@ enum RewardedAdOutcome {
   dismissedWithoutReward,
 }
 
-class AdService extends ChangeNotifier {
+class AdService extends ChangeNotifier with WidgetsBindingObserver {
   AdService._();
 
   static final AdService instance = AdService._();
@@ -28,7 +29,15 @@ class AdService extends ChangeNotifier {
 
   bool _initialized = false;
   bool _initializing = false;
+  bool _observingLifecycle = false;
+  bool _sdkStarting = false;
+  int _sdkFailures = 0;
+  Timer? _sdkRetryTimer;
+  Stopwatch? _interstitialFailure;
+  Stopwatch? _rewardedFailure;
+  static const _loadCooldown = Duration(seconds: 60);
   bool _canRequestAds = false;
+  int _consentGeneration = 0;
   bool _privacyOptionsRequired = false;
   bool _interstitialLoading = false;
   bool _rewardedLoading = false;
@@ -46,6 +55,10 @@ class AdService extends ChangeNotifier {
     }
 
     _initializing = true;
+    if (!_observingLifecycle) {
+      WidgetsBinding.instance.addObserver(this);
+      _observingLifecycle = true;
+    }
 
     try {
       _preferences = await SharedPreferences.getInstance();
@@ -71,7 +84,8 @@ class AdService extends ChangeNotifier {
       if (_canRequestAds) {
         await _startAds();
       }
-    } catch (_) {
+    } catch (error) {
+      AdDiagnostics.event('startup failed: ${error.runtimeType}');
       // The game remains playable without advertising.
       await _refreshConsentState();
       if (_canRequestAds) {
@@ -135,6 +149,7 @@ class AdService extends ChangeNotifier {
           }
         },
         (FormError error) {
+          AdDiagnostics.event('consent update failed: ${error.errorCode}');
           _logConsent('Consent update failed: ${error.errorCode}: ${error.message}');
           if (!result.isCompleted) {
             result.complete(false);
@@ -144,6 +159,7 @@ class AdService extends ChangeNotifier {
 
       return await result.future;
     } catch (error) {
+      AdDiagnostics.event('consent update exception: ${error.runtimeType}');
       _logConsent('Consent update exception: $error');
       return false;
     }
@@ -156,6 +172,7 @@ class AdService extends ChangeNotifier {
       await ConsentForm.loadAndShowConsentFormIfRequired(
         (FormError? error) {
           if (error != null) {
+            AdDiagnostics.event('consent form failed: ${error.errorCode}');
             _logConsent('Consent form failed: ${error.errorCode}: ${error.message}');
           } else {
             _logConsent('Consent form callback completed without error');
@@ -167,6 +184,7 @@ class AdService extends ChangeNotifier {
       );
       await dismissed.future;
     } catch (error) {
+      AdDiagnostics.event('consent form exception: ${error.runtimeType}');
       _logConsent('Consent form exception: $error');
       // If the form fails, canRequestAds() decides whether ads are allowed.
     }
@@ -183,6 +201,7 @@ class AdService extends ChangeNotifier {
               .getPrivacyOptionsRequirementStatus() ==
           PrivacyOptionsRequirementStatus.required;
     } catch (error) {
+      AdDiagnostics.event('consent permission failed: ${error.runtimeType}');
       _logConsent('Consent permission query failed: $error');
       // Fail closed when the SDK cannot confirm permission.
       allowed = false;
@@ -190,12 +209,16 @@ class AdService extends ChangeNotifier {
 
     _canRequestAds = allowed;
     _privacyOptionsRequired = optionsRequired;
+    AdDiagnostics.event('canRequestAds=$allowed');
     _logConsent('canRequestAds=$allowed, privacyOptionsRequired=$optionsRequired');
     if (kDebugMode) {
       await _logConsentStatus('Current consent');
     }
 
     if (!allowed) {
+      _consentGeneration++;
+      _interstitialLoading = false;
+      _rewardedLoading = false;
       final InterstitialAd? interstitial = _interstitialAd;
       final RewardedAd? rewarded = _rewardedAd;
 
@@ -203,27 +226,69 @@ class AdService extends ChangeNotifier {
       _rewardedAd = null;
 
       if (interstitial != null) {
-        unawaited(interstitial.dispose());
+        unawaited(_disposeAd(interstitial));
       }
       if (rewarded != null) {
-        unawaited(rewarded.dispose());
+        unawaited(_disposeAd(rewarded));
       }
     }
 
     notifyListeners();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !_initialized &&
+        !_initializing &&
+        _sdkFailures == 1 &&
+        _sdkRetryTimer == null) {
+      unawaited(_startAds());
+    }
+  }
+
+  void _scheduleSdkRetry() {
+    if (_sdkFailures != 1 || _sdkRetryTimer != null) {
+      return;
+    }
+    _sdkRetryTimer = Timer(const Duration(seconds: 30), () {
+      _sdkRetryTimer = null;
+      if (_isForeground) {
+        unawaited(_startAds());
+      }
+    });
+  }
+
   Future<void> _startAds() async {
-    if (!_canRequestAds) {
+    if (!_canRequestAds || _sdkStarting || _sdkRetryTimer != null) {
       return;
     }
 
     if (!_initialized) {
+      if (_sdkFailures >= 2) {
+        return;
+      }
+      _sdkStarting = true;
       try {
+        // Recovery must not bypass UMP or issue a second concurrent init.
+        if (_sdkFailures > 0) {
+          final allowed = await ConsentInformation.instance.canRequestAds()
+              .timeout(const Duration(seconds: 3), onTimeout: () => false);
+          if (!allowed || !_canRequestAds || !_isForeground) {
+            AdDiagnostics.event('SDK recovery deferred: consent or lifecycle');
+            return;
+          }
+        }
         await MobileAds.instance.initialize();
         _initialized = true;
-      } catch (_) {
+        AdDiagnostics.event('SDK initialized');
+      } catch (error) {
+        _sdkFailures++;
+        AdDiagnostics.event('SDK initialization failed: ${error.runtimeType}');
+        _scheduleSdkRetry();
         return;
+      } finally {
+        _sdkStarting = false;
       }
     }
 
@@ -248,6 +313,7 @@ class AdService extends ChangeNotifier {
 
       final FormError? error = await dismissed.future;
       if (error != null) {
+        AdDiagnostics.event('privacy options failed: ${error.errorCode}');
         _logConsent('Privacy options failed: ${error.errorCode}: ${error.message}');
       } else {
         _logConsent('Privacy options callback completed without error');
@@ -259,7 +325,8 @@ class AdService extends ChangeNotifier {
       }
 
       return error == null;
-    } catch (_) {
+    } catch (error) {
+      AdDiagnostics.event('privacy options exception: ${error.runtimeType}');
       await _refreshConsentState();
       return false;
     }
@@ -270,12 +337,18 @@ class AdService extends ChangeNotifier {
       return false;
     }
 
+    final generation = _consentGeneration;
     try {
-      return await ConsentInformation.instance.canRequestAds().timeout(
+      final allowed = await ConsentInformation.instance.canRequestAds().timeout(
         const Duration(seconds: 3),
-        onTimeout: () => false,
+        onTimeout: () {
+          AdDiagnostics.event('consent permission timed out');
+          return false;
+        },
       );
-    } catch (_) {
+      return allowed && canShowAds && generation == _consentGeneration;
+    } catch (error) {
+      AdDiagnostics.event('consent request failed: ${error.runtimeType}');
       return false;
     }
   }
@@ -349,7 +422,13 @@ class AdService extends ChangeNotifier {
               ? RewardedAdOutcome.earned
               : RewardedAdOutcome.dismissedWithoutReward);
         },
-        onAdFailedToShowFullScreenContent: (_, __) {
+        onAdFailedToShowFullScreenContent: (_, error) {
+          if (!session.isTerminal) {
+            _rewardedFailure = Stopwatch()..start();
+          }
+          AdDiagnostics.event(
+            'rewarded show failed: ${error.domain}/${error.code}',
+          );
           complete(RewardedAdOutcome.unavailable);
         },
       );
@@ -364,7 +443,11 @@ class AdService extends ChangeNotifier {
             // The SDK reward callback, not a timeout, earns exactly one credit.
             unawaited(_credits.grant());
           });
-        } catch (_) {
+        } catch (error) {
+          if (!session.isTerminal) {
+            _rewardedFailure = Stopwatch()..start();
+          }
+          AdDiagnostics.event('rewarded show exception: ${error.runtimeType}');
           if (session.hasShown) {
             session.releaseUi();
           } else {
@@ -438,13 +521,25 @@ class AdService extends ChangeNotifier {
       ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
         onAdShowedFullScreenContent: (_) => session.markShown(),
         onAdDismissedFullScreenContent: (_) => complete(),
-        onAdFailedToShowFullScreenContent: (_, __) => complete(),
+        onAdFailedToShowFullScreenContent: (_, error) {
+          if (!session.isTerminal) {
+            _interstitialFailure = Stopwatch()..start();
+          }
+          AdDiagnostics.event(
+            'interstitial show failed: ${error.domain}/${error.code}',
+          );
+          complete();
+        },
       );
 
       Future<void> launch() async {
         try {
           await ad.show();
-        } catch (_) {
+        } catch (error) {
+          if (!session.isTerminal) {
+            _interstitialFailure = Stopwatch()..start();
+          }
+          AdDiagnostics.event('interstitial show exception: ${error.runtimeType}');
           if (session.hasShown) {
             session.releaseUi();
           } else {
@@ -467,16 +562,24 @@ class AdService extends ChangeNotifier {
     }
   }
 
+  bool _isCoolingDown(Stopwatch? failure) {
+    return failure != null && failure.elapsed < _loadCooldown;
+  }
+
   Future<void> _loadInterstitial() async {
     if (!await _mayRequestAds()) {
       return;
     }
 
-    if (_interstitialLoading || _interstitialAd != null || !canShowAds) {
+    if (_interstitialLoading ||
+        _interstitialAd != null ||
+        !canShowAds ||
+        _isCoolingDown(_interstitialFailure)) {
       return;
     }
 
     _interstitialLoading = true;
+    final generation = _consentGeneration;
 
     try {
       await InterstitialAd.load(
@@ -484,21 +587,37 @@ class AdService extends ChangeNotifier {
         request: const AdRequest(),
         adLoadCallback: InterstitialAdLoadCallback(
           onAdLoaded: (InterstitialAd ad) {
-            _interstitialLoading = false;
-            if (!canShowAds) {
-              ad.dispose();
+            if (generation != _consentGeneration) {
+              unawaited(_disposeAd(ad));
               return;
             }
+            _interstitialLoading = false;
+            if (!canShowAds) {
+              unawaited(_disposeAd(ad));
+              return;
+            }
+            _interstitialFailure = null;
             _interstitialAd = ad;
+            AdDiagnostics.event('interstitial loaded');
           },
           onAdFailedToLoad: (LoadAdError error) {
+            if (generation != _consentGeneration) {
+              return;
+            }
             _interstitialLoading = false;
             _interstitialAd = null;
+            _interstitialFailure = Stopwatch()..start();
+            AdDiagnostics.event('interstitial load failed: ${error.domain}/${error.code}');
           },
         ),
       );
-    } catch (_) {
+    } catch (error) {
+      if (generation != _consentGeneration) {
+        return;
+      }
       _interstitialLoading = false;
+      _interstitialFailure = Stopwatch()..start();
+      AdDiagnostics.event('interstitial load exception: ${error.runtimeType}');
     }
   }
 
@@ -507,11 +626,15 @@ class AdService extends ChangeNotifier {
       return;
     }
 
-    if (_rewardedLoading || _rewardedAd != null || !canShowAds) {
+    if (_rewardedLoading ||
+        _rewardedAd != null ||
+        !canShowAds ||
+        _isCoolingDown(_rewardedFailure)) {
       return;
     }
 
     _rewardedLoading = true;
+    final generation = _consentGeneration;
 
     try {
       await RewardedAd.load(
@@ -519,22 +642,37 @@ class AdService extends ChangeNotifier {
         request: const AdRequest(),
         rewardedAdLoadCallback: RewardedAdLoadCallback(
           onAdLoaded: (RewardedAd ad) {
-            _rewardedLoading = false;
-            if (!canShowAds) {
-              ad.dispose();
+            if (generation != _consentGeneration) {
+              unawaited(_disposeAd(ad));
               return;
             }
+            _rewardedLoading = false;
+            if (!canShowAds) {
+              unawaited(_disposeAd(ad));
+              return;
+            }
+            _rewardedFailure = null;
             _rewardedAd = ad;
+            AdDiagnostics.event('rewarded loaded');
           },
           onAdFailedToLoad: (LoadAdError error) {
+            if (generation != _consentGeneration) {
+              return;
+            }
             _rewardedLoading = false;
             _rewardedAd = null;
+            _rewardedFailure = Stopwatch()..start();
+            AdDiagnostics.event('rewarded load failed: ${error.domain}/${error.code}');
           },
         ),
       );
-    } catch (_) {
+    } catch (error) {
+      if (generation != _consentGeneration) {
+        return;
+      }
       _rewardedLoading = false;
+      _rewardedFailure = Stopwatch()..start();
+      AdDiagnostics.event('rewarded load exception: ${error.runtimeType}');
     }
   }
-
 }

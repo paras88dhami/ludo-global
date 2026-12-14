@@ -45,3 +45,6 @@ this removes local preferences and any saved rewards on that test device.
 - [ ] Collect genuine closed-testing feedback through Google Play private feedback, email, or direct tester conversations, and record fixes.
 
 CI covers analyzer and Flutter tests, not the AdMob dashboard, actual SDK consent UI or Android device testing.
+
+For the production ad incident, reliability changes and diagnostic acceptance tests,
+see [AdMob reliability and production verification](admob_reliability_and_testing.md).
