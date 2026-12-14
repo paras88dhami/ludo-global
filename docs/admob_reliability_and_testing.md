@@ -16,14 +16,14 @@ ad placements, match results, reward-credit rules, or dependencies.
 | Banner | Early size/consent exits could leave the load flag stuck | A request-generation gate releases failed requests, rejects stale callbacks, prevents concurrent loads and resets on width/consent invalidation |
 | Banner | Temporary failures had no controlled recovery | One delayed retry (60 seconds), fresh consent check, 30-second load deadline, cancellation and disposal on invalidation; no scheduled retry offscreen/background |
 | Initialization | SDK exceptions were swallowed and initialization was never retried | Serialize SDK startup, log failures, allow one recovery after 30 seconds or a subsequent foreground resume, recheck UMP permission |
-| Interstitial/rewarded | Load errors were hidden; repeated actions could keep trying immediately | Local error-domain/code diagnostics and a 60-second cooldown after failures; subsequent eligible actions may retry, never a timer-driven full-screen show |
-| Consent | Release failures were hard to distinguish | Local status/error-code logs; consent remains fail-closed |
+| Interstitial/rewarded | Load errors were hidden; repeated actions could keep trying immediately | Local error-domain/code diagnostics and a 60-second cooldown after load/show failures; subsequent eligible actions may retry, never a timer-driven full-screen show |
+| Consent | Release failures were hard to distinguish | Local status/error-code logs; consent remains fail-closed; full-screen callbacks from a revoked consent generation are discarded |
 | Cleanup | Pending banner and stale callbacks could leak or corrupt state | Explicit owned-ad disposal, timer cancellation and generation checks |
 
 The retry timings are engineering defaults, not Google-mandated values. There are
 no new dependencies or remote telemetry. A native SDK initialization call that
 never returns is not forcibly retried (avoids concurrent SDK initialization).
-Full-screen native callback and consent-form behavior require real device testing.
+Full-screen native callback and consent-form behavior require real device testing. A missing full-screen load callback is not forcibly retried in this patch.
 
 ## Automated checks
 
