@@ -37,6 +37,7 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
   Stopwatch? _rewardedFailure;
   static const _loadCooldown = Duration(seconds: 60);
   bool _canRequestAds = false;
+  int _consentGeneration = 0;
   bool _privacyOptionsRequired = false;
   bool _interstitialLoading = false;
   bool _rewardedLoading = false;
@@ -215,6 +216,9 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     if (!allowed) {
+      _consentGeneration++;
+      _interstitialLoading = false;
+      _rewardedLoading = false;
       final InterstitialAd? interstitial = _interstitialAd;
       final RewardedAd? rewarded = _rewardedAd;
 
@@ -333,14 +337,16 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
       return false;
     }
 
+    final generation = _consentGeneration;
     try {
-      return await ConsentInformation.instance.canRequestAds().timeout(
+      final allowed = await ConsentInformation.instance.canRequestAds().timeout(
         const Duration(seconds: 3),
         onTimeout: () {
           AdDiagnostics.event('consent permission timed out');
           return false;
         },
       );
+      return allowed && canShowAds && generation == _consentGeneration;
     } catch (error) {
       AdDiagnostics.event('consent request failed: ${error.runtimeType}');
       return false;
@@ -417,7 +423,12 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
               : RewardedAdOutcome.dismissedWithoutReward);
         },
         onAdFailedToShowFullScreenContent: (_, error) {
-          AdDiagnostics.event('rewarded show failed: ${error.domain}/${error.code}');
+          if (!session.isTerminal) {
+            _rewardedFailure = Stopwatch()..start();
+          }
+          AdDiagnostics.event(
+            'rewarded show failed: ${error.domain}/${error.code}',
+          );
           complete(RewardedAdOutcome.unavailable);
         },
       );
@@ -433,6 +444,9 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
             unawaited(_credits.grant());
           });
         } catch (error) {
+          if (!session.isTerminal) {
+            _rewardedFailure = Stopwatch()..start();
+          }
           AdDiagnostics.event('rewarded show exception: ${error.runtimeType}');
           if (session.hasShown) {
             session.releaseUi();
@@ -508,7 +522,12 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
         onAdShowedFullScreenContent: (_) => session.markShown(),
         onAdDismissedFullScreenContent: (_) => complete(),
         onAdFailedToShowFullScreenContent: (_, error) {
-          AdDiagnostics.event('interstitial show failed: ${error.domain}/${error.code}');
+          if (!session.isTerminal) {
+            _interstitialFailure = Stopwatch()..start();
+          }
+          AdDiagnostics.event(
+            'interstitial show failed: ${error.domain}/${error.code}',
+          );
           complete();
         },
       );
@@ -517,6 +536,9 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
         try {
           await ad.show();
         } catch (error) {
+          if (!session.isTerminal) {
+            _interstitialFailure = Stopwatch()..start();
+          }
           AdDiagnostics.event('interstitial show exception: ${error.runtimeType}');
           if (session.hasShown) {
             session.releaseUi();
@@ -557,6 +579,7 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     _interstitialLoading = true;
+    final generation = _consentGeneration;
 
     try {
       await InterstitialAd.load(
@@ -564,6 +587,10 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
         request: const AdRequest(),
         adLoadCallback: InterstitialAdLoadCallback(
           onAdLoaded: (InterstitialAd ad) {
+            if (generation != _consentGeneration) {
+              unawaited(_disposeAd(ad));
+              return;
+            }
             _interstitialLoading = false;
             if (!canShowAds) {
               unawaited(_disposeAd(ad));
@@ -574,6 +601,9 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
             AdDiagnostics.event('interstitial loaded');
           },
           onAdFailedToLoad: (LoadAdError error) {
+            if (generation != _consentGeneration) {
+              return;
+            }
             _interstitialLoading = false;
             _interstitialAd = null;
             _interstitialFailure = Stopwatch()..start();
@@ -582,6 +612,9 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
         ),
       );
     } catch (error) {
+      if (generation != _consentGeneration) {
+        return;
+      }
       _interstitialLoading = false;
       _interstitialFailure = Stopwatch()..start();
       AdDiagnostics.event('interstitial load exception: ${error.runtimeType}');
@@ -601,6 +634,7 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     _rewardedLoading = true;
+    final generation = _consentGeneration;
 
     try {
       await RewardedAd.load(
@@ -608,6 +642,10 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
         request: const AdRequest(),
         rewardedAdLoadCallback: RewardedAdLoadCallback(
           onAdLoaded: (RewardedAd ad) {
+            if (generation != _consentGeneration) {
+              unawaited(_disposeAd(ad));
+              return;
+            }
             _rewardedLoading = false;
             if (!canShowAds) {
               unawaited(_disposeAd(ad));
@@ -618,6 +656,9 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
             AdDiagnostics.event('rewarded loaded');
           },
           onAdFailedToLoad: (LoadAdError error) {
+            if (generation != _consentGeneration) {
+              return;
+            }
             _rewardedLoading = false;
             _rewardedAd = null;
             _rewardedFailure = Stopwatch()..start();
@@ -626,6 +667,9 @@ class AdService extends ChangeNotifier with WidgetsBindingObserver {
         ),
       );
     } catch (error) {
+      if (generation != _consentGeneration) {
+        return;
+      }
       _rewardedLoading = false;
       _rewardedFailure = Stopwatch()..start();
       AdDiagnostics.event('rewarded load exception: ${error.runtimeType}');
